@@ -77,3 +77,14 @@ php_errors.log
 # Custom application logs
 debug.log
 application.log
+
+# Development and testing files
+debug_*
+test_*
+fix_*
+
+# Temporary development files
+*_backup.php
+*_old.php
+*_temp.php
+*_disabled.php
