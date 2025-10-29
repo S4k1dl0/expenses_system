@@ -153,72 +153,99 @@ $stmt = $db->prepare("
 $stmt->execute($params);
 $expenses = $stmt->fetchAll();
 
-// Set CSV headers
+// Set CSV headers for Excel compatibility with Thai language
 $filename = 'expenses_export_' . date('Y-m-d_H-i-s') . '.csv';
-header('Content-Type: text/csv; charset=utf-8');
+header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
 header('Content-Disposition: attachment; filename="' . $filename . '"');
+header('Cache-Control: max-age=0');
+header('Cache-Control: max-age=1');
+header('Expires: Mon, 26 Jul 1997 05:00:00 GMT');
+header('Last-Modified: ' . gmdate('D, d M Y H:i:s') . ' GMT');
+header('Cache-Control: cache, must-revalidate');
+header('Pragma: public');
 
 // Create output stream
 $output = fopen('php://output', 'w');
 
-// Add BOM for UTF-8
-fprintf($output, chr(0xEF).chr(0xBB).chr(0xBF));
+// Add UTF-8 BOM for Excel to recognize Thai characters properly
+fwrite($output, "\xEF\xBB\xBF");
 
-// CSV Headers
+// Function to properly encode Thai text for Excel
+function encodeForExcel($text) {
+    if (empty($text)) {
+        return '';
+    }
+
+    // Ensure UTF-8 encoding
+    if (!mb_check_encoding($text, 'UTF-8')) {
+        $text = mb_convert_encoding($text, 'UTF-8', 'auto');
+    }
+
+    return $text;
+}
+
+// Function to format CSV row with proper encoding
+function writeCSVRow($output, $row) {
+    $encoded_row = array_map('encodeForExcel', $row);
+    fputcsv($output, $encoded_row);
+}
+
+// CSV Headers in Thai for better Excel compatibility
 $headers = [
-    'Sequence',
-    'Expense No',
-    'Job Date',
-    'Booking No',
-    'Item',
-    'Customer',
-    'Driver',
-    'Container No',
-    'Vehicle Plate',
-    'Payment Account',
-    'Requester',
-    'Receiver',
-    'Payer',
-    'Withdrawal Date',
-    'Transfer No',
-    'Transfer Amount',
-    'Total Amount',
-    'Receipt Numbers',
-    'Receipt Total',
-    'Receipt Deductions',
-    'Amount Match',
-    'Status',
-    'Additional Details',
+    'ลำดับ',
+    'เลขที่ค่าใช้จ่าย',
+    'วันที่งาน',
+    'เลขที่บุ๊คกิ้ง',
+    'รายการ',
+    'ลูกค้า',
+    'คนขับ',
+    'เลขที่ตู้',
+    'ทะเบียนรถ',
+    'บัญชีจ่าย',
+    'ผู้ขอ',
+    'ผู้รับ',
+    'ผู้จ่าย',
+    'วันที่เบิก',
+    'เลขที่โอน',
+    'จำนวนเงินโอน',
+    'จำนวนเงินรวม',
+    'เลขที่ใบเสร็จ',
+    'รวมใบเสร็จ',
+    'หักใบเสร็จ',
+    'จำนวนเงินตรงกัน',
+    'สถานะ',
+    'รายละเอียดเพิ่มเติม',
 
     // Verification fields
-    'Verification Amount',
-    'Verification Transfer No',
-    'Verification Date',
-    'Verified By',
-    'Verification Batch ID',
+    'จำนวนเงิน (ตรวจสอบ)',
+    'เลขที่โอน (ตรวจสอบ)',
+    'วันที่ (ตรวจสอบ)',
+    'ตรวจสอบโดย',
+    'รหัสชุดตรวจสอบ',
 
     // Review fields
-    'Review Amount',
-    'Review Transfer No',
-    'Review Date',
-    'Reviewed By',
-    'Review Batch ID',
+    'จำนวนเงิน (อนุมัติ)',
+    'เลขที่โอน (อนุมัติ)',
+    'วันที่ (อนุมัติ)',
+    'อนุมัติโดย',
+    'รหัสชุดอนุมัติ',
 
     // Rejection/Return fields
-    'Rejection Reason',
-    'Rejection Date',
-    'Rejected By',
-    'Return Reason',
-    'Return Date',
-    'Returned By',
+    'เหตุผลปฏิเสธ',
+    'วันที่ปฏิเสธ',
+    'ปฏิเสธโดย',
+    'เหตุผลส่งคืน',
+    'วันที่ส่งคืน',
+    'ส่งคืนโดย',
 
     // System fields
-    'Created By',
-    'Created Date',
-    'Updated Date'
+    'สร้างโดย',
+    'วันที่สร้าง',
+    'วันที่อัปเดต'
 ];
 
-fputcsv($output, $headers);
+// Write headers
+writeCSVRow($output, $headers);
 
 // Export data
 foreach ($expenses as $expense) {
@@ -325,7 +352,7 @@ foreach ($expenses as $expense) {
         $expense['updated_at']
     ];
     
-    fputcsv($output, $row);
+    writeCSVRow($output, $row);
 }
 
 fclose($output);

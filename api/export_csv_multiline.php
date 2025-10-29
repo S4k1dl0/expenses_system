@@ -82,45 +82,69 @@ $stmt = $db->prepare($query);
 $stmt->execute($params);
 $expenses = $stmt->fetchAll();
 
-// Set headers for CSV download
+// Set headers for CSV download with Excel compatibility
 $filename = 'expenses_multiline_' . date('Y-m-d_H-i-s') . '.csv';
-header('Content-Type: text/csv; charset=utf-8');
+header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
 header('Content-Disposition: attachment; filename="' . $filename . '"');
-header('Cache-Control: no-cache, must-revalidate');
-header('Pragma: no-cache');
+header('Cache-Control: max-age=0');
+header('Cache-Control: max-age=1');
+header('Expires: Mon, 26 Jul 1997 05:00:00 GMT');
+header('Last-Modified: ' . gmdate('D, d M Y H:i:s') . ' GMT');
+header('Cache-Control: cache, must-revalidate');
+header('Pragma: public');
 
 // Create file pointer
 $output = fopen('php://output', 'w');
 
-// Add BOM for UTF-8
-fprintf($output, chr(0xEF).chr(0xBB).chr(0xBF));
+// Add UTF-8 BOM for Excel to recognize Thai characters properly
+fwrite($output, "\xEF\xBB\xBF");
 
-// CSV Headers
+// Function to properly encode Thai text for Excel
+function encodeForExcel($text) {
+    if (empty($text)) {
+        return '';
+    }
+
+    // Ensure UTF-8 encoding
+    if (!mb_check_encoding($text, 'UTF-8')) {
+        $text = mb_convert_encoding($text, 'UTF-8', 'auto');
+    }
+
+    return $text;
+}
+
+// Function to format CSV row with proper encoding
+function writeCSVRow($output, $row) {
+    $encoded_row = array_map('encodeForExcel', $row);
+    fputcsv($output, $encoded_row);
+}
+
+// CSV Headers in Thai for better Excel compatibility
 $headers = [
-    'Expense No',
-    'Booking No', 
-    'Job Open Date',
-    'Item',
-    'Customer',
-    'Container No',
-    'Driver',
-    'Vehicle Plate',
-    'Requester',
-    'Receiver',
-    'Payer',
-    'Withdrawal Date',
-    'Receipt Numbers (Multi-line)',
-    'Receipt Total',
-    'Transfer Amount',
-    'Amount Match',
-    'Status',
-    'Verification Transfer No',
-    'Review Transfer No',
-    'Created By',
-    'Created Date'
+    'เลขที่ค่าใช้จ่าย',
+    'เลขที่บุ๊คกิ้ง',
+    'วันที่เปิดงาน',
+    'รายการ',
+    'ลูกค้า',
+    'เลขที่ตู้',
+    'คนขับ',
+    'ทะเบียนรถ',
+    'ผู้ขอ',
+    'ผู้รับ',
+    'ผู้จ่าย',
+    'วันที่เบิก',
+    'เลขที่ใบเสร็จ (หลายบรรทัด)',
+    'รวมใบเสร็จ',
+    'จำนวนเงินโอน',
+    'จำนวนเงินตรงกัน',
+    'สถานะ',
+    'เลขที่โอน (ตรวจสอบ)',
+    'เลขที่โอน (อนุมัติ)',
+    'สร้างโดย',
+    'วันที่สร้าง'
 ];
 
-fputcsv($output, $headers);
+writeCSVRow($output, $headers);
 
 // Process each expense
 foreach ($expenses as $expense) {
@@ -165,7 +189,7 @@ foreach ($expenses as $expense) {
         $expense['created_at']
     ];
     
-    fputcsv($output, $row);
+    writeCSVRow($output, $row);
 }
 
 fclose($output);
