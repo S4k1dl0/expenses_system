@@ -87,7 +87,7 @@ $nav_stmt = $db->prepare("
     LEFT JOIN drivers d ON e.driver_id = d.id
     LEFT JOIN users u ON e.created_by = u.id
     {$nav_where_clause}
-    ORDER BY e.id DESC
+    ORDER BY e.id ASC
 ");
 $nav_stmt->execute($nav_params);
 $filtered_expenses = $nav_stmt->fetchAll();

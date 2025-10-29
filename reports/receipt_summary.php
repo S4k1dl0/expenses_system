@@ -87,7 +87,7 @@ $stmt = $db->prepare("
     LEFT JOIN drivers d ON e.driver_id = d.id
     LEFT JOIN users u ON e.created_by = u.id
     WHERE $where_clause
-    ORDER BY e.withdrawal_date DESC, e.exno, rn.id
+    ORDER BY e.withdrawal_date ASC, e.exno, rn.id
 ");
 
 $stmt->execute($params);

@@ -205,7 +205,7 @@ $expenses_sql = "
     LEFT JOIN users uj ON COALESCE({$field_mappings['rejected_by']}, 0) = uj.id
     LEFT JOIN users urt ON COALESCE({$field_mappings['returned_by']}, 0) = urt.id
     $where_clause
-    ORDER BY e.created_at DESC
+    ORDER BY e.created_at ASC
 ";
 
 try {

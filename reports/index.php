@@ -70,7 +70,7 @@ $stmt = $db->prepare("
     LEFT JOIN drivers d ON e.driver_id = d.id
     LEFT JOIN users u ON e.created_by = u.id
     $where_clause
-    ORDER BY e.created_at DESC
+    ORDER BY e.created_at ASC
 ");
 
 $stmt->execute($params);
