@@ -116,8 +116,7 @@ $query = "
             ORDER BY rn.receipt_number
             SEPARATOR ', '
         ) as receipt_numbers,
-        COALESCE(SUM(rn.amount), 0) as receipt_total,
-        COALESCE(SUM(rn.deduction_amount), 0) as receipt_deductions
+        COALESCE(SUM(rn.amount), 0) as receipt_total
         
     FROM expenses e
     LEFT JOIN items i ON e.item_id = i.id
@@ -241,7 +240,7 @@ echo '<Worksheet ss:Name="รายงานค่าใช้จ่าย">' . 
 echo '<Table>' . "\n";
 
 // Column widths
-$column_widths = [80, 120, 100, 120, 150, 150, 120, 100, 100, 120, 120, 120, 120, 100, 120, 100, 100, 200, 100, 100, 80, 100, 200];
+$column_widths = [80, 120, 100, 120, 150, 150, 120, 100, 100, 120, 120, 120, 120, 100, 120, 100, 100, 200, 100, 80, 100, 200];
 foreach ($column_widths as $width) {
     echo '<Column ss:Width="' . $width . '"/>' . "\n";
 }
@@ -267,7 +266,6 @@ $headers = [
     'จำนวนเงินรวม',
     'เลขที่ใบเสร็จ',
     'รวมใบเสร็จ',
-    'หักใบเสร็จ',
     'จำนวนเงินตรงกัน',
     'สถานะ',
     'รายละเอียดเพิ่มเติม',
@@ -330,7 +328,6 @@ foreach ($expenses as $expense) {
     // Receipt information
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['receipt_numbers']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Number"><Data ss:Type="Number">' . ($expense['receipt_total'] ?: 0) . '</Data></Cell>' . "\n";
-    echo '<Cell ss:StyleID="Number"><Data ss:Type="Number">' . ($expense['receipt_deductions'] ?: 0) . '</Data></Cell>' . "\n";
 
     // Amount match
     $amount_match = '';
