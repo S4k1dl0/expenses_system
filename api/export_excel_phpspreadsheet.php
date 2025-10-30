@@ -127,7 +127,7 @@ $query = "
     LEFT JOIN receipt_numbers rn ON e.id = rn.expense_id
     $where_clause
     GROUP BY e.id
-    ORDER BY e.created_at DESC
+    ORDER BY e.created_at ASC
 ";
 
 $stmt = $db->prepare($query);
@@ -151,7 +151,7 @@ $spreadsheet->getProperties()
 // Set worksheet title
 $sheet->setTitle('รายงานค่าใช้จ่าย');
 
-// Headers in Thai
+// Headers in Thai (matching CSV export exactly)
 $headers = [
     'ลำดับ',
     'เลขที่ค่าใช้จ่าย',
@@ -172,6 +172,7 @@ $headers = [
     'จำนวนเงินรวม',
     'เลขที่ใบเสร็จ',
     'รวมใบเสร็จ',
+    'หักใบเสร็จ',
     'จำนวนเงินตรงกัน',
     'สถานะ',
     'รายละเอียดเพิ่มเติม',
@@ -247,9 +248,37 @@ $columnWidths = [
     'Q' => 15,  // จำนวนเงินรวม
     'R' => 25,  // เลขที่ใบเสร็จ
     'S' => 12,  // รวมใบเสร็จ
-    'T' => 12,  // จำนวนเงินตรงกัน
-    'U' => 12,  // สถานะ
-    'V' => 25,  // รายละเอียดเพิ่มเติม
+    'T' => 25,  // หักใบเสร็จ
+    'U' => 12,  // จำนวนเงินตรงกัน
+    'V' => 12,  // สถานะ
+    'W' => 25,  // รายละเอียดเพิ่มเติม
+
+    // Verification fields
+    'X' => 15,  // จำนวนเงิน (ตรวจสอบ)
+    'Y' => 15,  // เลขที่โอน (ตรวจสอบ)
+    'Z' => 12,  // วันที่ (ตรวจสอบ)
+    'AA' => 15, // ตรวจสอบโดย
+    'AB' => 15, // รหัสชุดตรวจสอบ
+
+    // Review fields
+    'AC' => 15, // จำนวนเงิน (อนุมัติ)
+    'AD' => 15, // เลขที่โอน (อนุมัติ)
+    'AE' => 12, // วันที่ (อนุมัติ)
+    'AF' => 15, // อนุมัติโดย
+    'AG' => 15, // รหัสชุดอนุมัติ
+
+    // Rejection/Return fields
+    'AH' => 20, // เหตุผลปฏิเสธ
+    'AI' => 12, // วันที่ปฏิเสธ
+    'AJ' => 15, // ปฏิเสธโดย
+    'AK' => 20, // เหตุผลส่งคืน
+    'AL' => 12, // วันที่ส่งคืน
+    'AM' => 15, // ส่งคืนโดย
+
+    // System fields
+    'AN' => 15, // สร้างโดย
+    'AO' => 15, // วันที่สร้าง
+    'AP' => 15, // วันที่อัปเดต
 ];
 
 foreach ($columnWidths as $column => $width) {
@@ -260,8 +289,56 @@ foreach ($columnWidths as $column => $width) {
 $row = 2;
 $sequence = 1;
 foreach ($expenses as $expense) {
-    $col = 'A';
-    
+    // Get receipt numbers with deductions for this expense (same logic as CSV)
+    $stmt = $db->prepare("
+        SELECT
+            rn.receipt_number,
+            rn.amount,
+            rn.gross_amount,
+            rn.net_amount_calculated,
+            rn.has_deductions,
+            rn.description,
+            GROUP_CONCAT(
+                CONCAT(rd.deduction_type, ': ', rd.amount, ' (', COALESCE(rd.description, ''), ')')
+                SEPARATOR '; '
+            ) as deductions
+        FROM receipt_numbers rn
+        LEFT JOIN receipt_deductions rd ON rn.id = rd.receipt_number_id
+        WHERE rn.expense_id = ?
+        GROUP BY rn.id
+        ORDER BY rn.id
+    ");
+    $stmt->execute([$expense['id']]);
+    $receipts = $stmt->fetchAll();
+
+    $receipt_numbers = [];
+    $receipt_total = 0;
+    $gross_total = 0;
+    $net_total = 0;
+    $deductions_info = [];
+
+    foreach ($receipts as $receipt) {
+        $receipt_info = $receipt['receipt_number'];
+        if ($receipt['has_deductions']) {
+            $receipt_info .= ' (Gross: ' . number_format($receipt['gross_amount'], 2) .
+                           ', Net: ' . number_format($receipt['net_amount_calculated'], 2) . ')';
+            $net_total += $receipt['net_amount_calculated'];
+            $gross_total += $receipt['gross_amount'];
+            if ($receipt['deductions']) {
+                $deductions_info[] = $receipt['receipt_number'] . ': ' . $receipt['deductions'];
+            }
+        } else {
+            $receipt_info .= ' (' . number_format($receipt['amount'], 2) . ')';
+            $receipt_total += $receipt['amount'];
+        }
+        $receipt_numbers[] = $receipt_info;
+    }
+
+    $final_receipt_total = $net_total > 0 ? $net_total : $receipt_total;
+    $receipt_numbers_str = implode(', ', $receipt_numbers);
+    $deductions_str = implode('; ', $deductions_info);
+    $amount_match = (abs($expense['transfer_amount'] - $final_receipt_total) <= 0.01) ? 'Match' : 'Mismatch';
+
     // Status translation
     $status_thai = [
         'pending' => 'รอดำเนินการ',
@@ -270,13 +347,7 @@ foreach ($expenses as $expense) {
         'rejected' => 'ปฏิเสธ',
         'returned' => 'ส่งคืน'
     ];
-    
-    // Amount match
-    $amount_match = '';
-    if ($expense['transfer_amount'] && $expense['receipt_total']) {
-        $amount_match = ($expense['transfer_amount'] == $expense['receipt_total']) ? 'ตรงกัน' : 'ไม่ตรงกัน';
-    }
-    
+
     $data = [
         $sequence,
         $expense['exno'],
@@ -293,39 +364,49 @@ foreach ($expenses as $expense) {
         $expense['payer'],
         $expense['withdrawal_date'],
         $expense['transfer_no'],
-        $expense['transfer_amount'],
-        $expense['total_amount'],
-        $expense['receipt_numbers'],
-        $expense['receipt_total'],
+        number_format($expense['transfer_amount'], 2),
+        number_format($expense['total_amount'], 2),
+        $receipt_numbers_str,
+        number_format($final_receipt_total, 2),
+        $deductions_str,
         $amount_match,
-        $status_thai[$expense['status']] ?? $expense['status'],
+        $status_thai[$expense['status']] ?? ucfirst($expense['status']),
         $expense['additional_details'],
-        $expense['verification_amount'],
-        $expense['verification_transfer_no'],
-        $expense['verification_date'],
-        $expense['verification_by'],
-        $expense['batch_verification_id'],
-        $expense['reviewer_amount'],
-        $expense['reviewer_transfer_no'],
-        $expense['reviewer_date'],
-        $expense['reviewer_by'],
-        $expense['batch_review_id'],
-        $expense['rejection_reason'],
-        $expense['rejection_date'],
-        $expense['rejected_by'],
-        $expense['return_reason'],
-        $expense['return_date'],
-        $expense['returned_by'],
+
+        // Verification fields
+        $expense['verification_amount'] ? number_format($expense['verification_amount'], 2) : '',
+        $expense['verification_transfer_no'] ?? '',
+        $expense['verification_date'] ?? '',
+        $expense['verified_by_name'] ?? '',
+        $expense['batch_verification_id'] ?? '',
+
+        // Review fields
+        $expense['reviewer_amount'] ? number_format($expense['reviewer_amount'], 2) : '',
+        $expense['reviewer_transfer_no'] ?? '',
+        $expense['reviewer_date'] ?? '',
+        $expense['reviewed_by_name'] ?? '',
+        $expense['batch_review_id'] ?? '',
+
+        // Rejection/Return fields
+        $expense['rejection_reason'] ?? '',
+        $expense['rejection_date'] ?? '',
+        $expense['rejected_by_name'] ?? '',
+        $expense['return_reason'] ?? '',
+        $expense['return_date'] ?? '',
+        $expense['returned_by_name'] ?? '',
+
+        // System fields
         $expense['created_by_name'],
         $expense['created_at'],
         $expense['updated_at']
     ];
-    
+
+    $col = 'A';
     foreach ($data as $value) {
         $sheet->setCellValue($col . $row, $value);
         $col++;
     }
-    
+
     $row++;
     $sequence++;
 }
