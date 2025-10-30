@@ -70,9 +70,9 @@ $query = "
         i.name as item_name,
         c.name as customer_name,
         d.name as driver_name,
-        e.container_no,
+        e.containerno,
         e.vehicle_plate,
-        e.payment_account,
+        e.payment_account_no,
         e.requester,
         e.receiver,
         e.payer,
@@ -308,9 +308,9 @@ foreach ($expenses as $expense) {
         echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['item_name']) . '</Data></Cell>' . "\n";
         echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['customer_name']) . '</Data></Cell>' . "\n";
         echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['driver_name']) . '</Data></Cell>' . "\n";
-        echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['container_no']) . '</Data></Cell>' . "\n";
+        echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['containerno']) . '</Data></Cell>' . "\n";
         echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['vehicle_plate']) . '</Data></Cell>' . "\n";
-        echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['payment_account']) . '</Data></Cell>' . "\n";
+        echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['payment_account_no']) . '</Data></Cell>' . "\n";
         echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['requester']) . '</Data></Cell>' . "\n";
         echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['receiver']) . '</Data></Cell>' . "\n";
         echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['payer']) . '</Data></Cell>' . "\n";
@@ -363,9 +363,9 @@ foreach ($expenses as $expense) {
                 echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['item_name']) . '</Data></Cell>' . "\n";
                 echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['customer_name']) . '</Data></Cell>' . "\n";
                 echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['driver_name']) . '</Data></Cell>' . "\n";
-                echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['container_no']) . '</Data></Cell>' . "\n";
+                echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['containerno']) . '</Data></Cell>' . "\n";
                 echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['vehicle_plate']) . '</Data></Cell>' . "\n";
-                echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['payment_account']) . '</Data></Cell>' . "\n";
+                echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['payment_account_no']) . '</Data></Cell>' . "\n";
                 echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['requester']) . '</Data></Cell>' . "\n";
                 echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['receiver']) . '</Data></Cell>' . "\n";
                 echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['payer']) . '</Data></Cell>' . "\n";
