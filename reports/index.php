@@ -230,22 +230,37 @@ if ($user_role !== 'data_entry') {
                                         </a>
                                     </div>
                                     <div class="col-md-4">
+                                        <a href="../api/export_excel.php?<?php echo http_build_query($_GET); ?>" class="btn btn-success w-100 mb-2">
+                                            <i class="fas fa-file-excel"></i> Export to Excel
+                                        </a>
+                                    </div>
+                                    <div class="col-md-4">
                                         <button class="btn btn-outline-primary w-100 mb-2" onclick="window.print()">
                                             <i class="fas fa-print"></i> Print Report
                                         </button>
                                     </div>
                                 </div>
 
-                                <!-- CSV Export Options -->
+                                <!-- Export Options -->
                                 <div class="row">
-                                    <div class="col-md-6">
+                                    <div class="col-md-3">
                                         <a href="../api/export_csv.php?<?php echo http_build_query($_GET); ?>" class="btn btn-outline-success w-100 mb-2">
                                             <i class="fas fa-download"></i> CSV (Regular)
                                         </a>
                                     </div>
-                                    <div class="col-md-6">
-                                        <a href="../api/export_csv_per_receipt.php?<?php echo http_build_query($_GET); ?>" class="btn btn-success w-100 mb-2">
+                                    <div class="col-md-3">
+                                        <a href="../api/export_excel.php?<?php echo http_build_query($_GET); ?>" class="btn btn-success w-100 mb-2">
+                                            <i class="fas fa-file-excel"></i> Excel (Regular)
+                                        </a>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <a href="../api/export_csv_per_receipt.php?<?php echo http_build_query($_GET); ?>" class="btn btn-outline-info w-100 mb-2">
                                             <i class="fas fa-list"></i> CSV (Per Receipt)
+                                        </a>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <a href="../api/export_excel_per_receipt.php?<?php echo http_build_query($_GET); ?>" class="btn btn-info w-100 mb-2">
+                                            <i class="fas fa-file-excel"></i> Excel (Per Receipt)
                                         </a>
                                     </div>
                                 </div>
@@ -359,11 +374,19 @@ if ($user_role !== 'data_entry') {
                         <div class="btn-group me-2" role="group">
                             <a href="../api/export_csv.php?<?php echo http_build_query($_GET); ?>"
                                class="btn btn-outline-success btn-sm">
-                                <i class="fas fa-download me-1"></i>CSV (Regular)
+                                <i class="fas fa-download me-1"></i>CSV
+                            </a>
+                            <a href="../api/export_excel.php?<?php echo http_build_query($_GET); ?>"
+                               class="btn btn-success btn-sm">
+                                <i class="fas fa-file-excel me-1"></i>Excel
                             </a>
                             <a href="../api/export_csv_per_receipt.php?<?php echo http_build_query($_GET); ?>"
-                               class="btn btn-success btn-sm">
-                                <i class="fas fa-list me-1"></i>CSV (Per Receipt)
+                               class="btn btn-outline-info btn-sm">
+                                <i class="fas fa-align-left me-1"></i>CSV (Per Receipt)
+                            </a>
+                            <a href="../api/export_excel_per_receipt.php?<?php echo http_build_query($_GET); ?>"
+                               class="btn btn-info btn-sm">
+                                <i class="fas fa-file-excel me-1"></i>Excel (Per Receipt)
                             </a>
                         </div>
                         <button class="btn btn-outline-secondary btn-sm" onclick="window.print()">
