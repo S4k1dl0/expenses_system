@@ -87,15 +87,15 @@ $query = "
         e.verification_amount,
         e.verification_transfer_no,
         e.verification_date,
-        e.verified_by,
+        e.verification_by,
         e.verification_batch_id,
         
         -- Review fields
-        e.review_amount,
-        e.review_transfer_no,
-        e.review_date,
-        e.reviewed_by,
-        e.review_batch_id,
+        e.reviewer_amount,
+        e.reviewer_transfer_no,
+        e.reviewer_date,
+        e.reviewer_by,
+        e.batch_review_id,
         
         -- Rejection/Return fields
         e.rejection_reason,
@@ -314,9 +314,9 @@ foreach ($expenses as $expense) {
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['item_name']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['customer_name']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['driver_name']) . '</Data></Cell>' . "\n";
-    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['containerno']) . '</Data></Cell>' . "\n";
+    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['container_no']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['vehicle_plate']) . '</Data></Cell>' . "\n";
-    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['payment_account_no']) . '</Data></Cell>' . "\n";
+    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['payment_account']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['requester']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['receiver']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['payer']) . '</Data></Cell>' . "\n";
@@ -355,15 +355,15 @@ foreach ($expenses as $expense) {
     echo '<Cell ss:StyleID="Number"><Data ss:Type="Number">' . ($expense['verification_amount'] ?: 0) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['verification_transfer_no']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['verification_date']) . '</Data></Cell>' . "\n";
-    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['verified_by']) . '</Data></Cell>' . "\n";
+    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['verification_by']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['verification_batch_id']) . '</Data></Cell>' . "\n";
 
     // Review fields
-    echo '<Cell ss:StyleID="Number"><Data ss:Type="Number">' . ($expense['review_amount'] ?: 0) . '</Data></Cell>' . "\n";
-    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['review_transfer_no']) . '</Data></Cell>' . "\n";
-    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['review_date']) . '</Data></Cell>' . "\n";
-    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['reviewed_by']) . '</Data></Cell>' . "\n";
-    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['review_batch_id']) . '</Data></Cell>' . "\n";
+    echo '<Cell ss:StyleID="Number"><Data ss:Type="Number">' . ($expense['reviewer_amount'] ?: 0) . '</Data></Cell>' . "\n";
+    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['reviewer_transfer_no']) . '</Data></Cell>' . "\n";
+    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['reviewer_date']) . '</Data></Cell>' . "\n";
+    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['reviewer_by']) . '</Data></Cell>' . "\n";
+    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['batch_review_id']) . '</Data></Cell>' . "\n";
 
     // Rejection/Return fields
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['rejection_reason']) . '</Data></Cell>' . "\n";

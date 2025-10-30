@@ -87,15 +87,15 @@ $query = "
         e.verification_amount,
         e.verification_transfer_no,
         e.verification_date,
-        e.verified_by,
+        e.verification_by,
         e.verification_batch_id,
         
         -- Review fields
-        e.review_amount,
-        e.review_transfer_no,
-        e.review_date,
-        e.reviewed_by,
-        e.review_batch_id,
+        e.reviewer_amount,
+        e.reviewer_transfer_no,
+        e.reviewer_date,
+        e.reviewer_by,
+        e.batch_review_id,
         
         -- Rejection/Return fields
         e.rejection_reason,
