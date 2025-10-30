@@ -54,6 +54,7 @@ access.log
 # Composer
 vendor/
 composer.lock
+composer.phar
 
 # Node.js (if using npm/yarn for frontend assets)
 node_modules/

@@ -183,7 +183,7 @@ $expenses = $stmt->fetchAll();
                                    class="btn btn-outline-success btn-sm">
                                     <i class="fas fa-download me-1"></i>Export CSV
                                 </a>
-                                <a href="../api/export_excel.php?<?php echo http_build_query($_GET); ?>"
+                                <a href="../api/export_excel_phpspreadsheet.php?<?php echo http_build_query($_GET); ?>"
                                    class="btn btn-success btn-sm">
                                     <i class="fas fa-file-excel me-1"></i>Export Excel
                                 </a>
@@ -191,7 +191,7 @@ $expenses = $stmt->fetchAll();
                                    class="btn btn-outline-info btn-sm">
                                     <i class="fas fa-align-left me-1"></i>CSV (Per Receipt)
                                 </a>
-                                <a href="../api/export_excel_per_receipt.php?<?php echo http_build_query($_GET); ?>"
+                                <a href="../api/export_excel_per_receipt_phpspreadsheet.php?<?php echo http_build_query($_GET); ?>"
                                    class="btn btn-info btn-sm">
                                     <i class="fas fa-file-excel me-1"></i>Excel (Per Receipt)
                                 </a>

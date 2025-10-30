@@ -230,7 +230,7 @@ if ($user_role !== 'data_entry') {
                                         </a>
                                     </div>
                                     <div class="col-md-4">
-                                        <a href="../api/export_excel.php?<?php echo http_build_query($_GET); ?>" class="btn btn-success w-100 mb-2">
+                                        <a href="../api/export_excel_phpspreadsheet.php?<?php echo http_build_query($_GET); ?>" class="btn btn-success w-100 mb-2">
                                             <i class="fas fa-file-excel"></i> Export to Excel
                                         </a>
                                     </div>
@@ -249,7 +249,7 @@ if ($user_role !== 'data_entry') {
                                         </a>
                                     </div>
                                     <div class="col-md-3">
-                                        <a href="../api/export_excel.php?<?php echo http_build_query($_GET); ?>" class="btn btn-success w-100 mb-2">
+                                        <a href="../api/export_excel_phpspreadsheet.php?<?php echo http_build_query($_GET); ?>" class="btn btn-success w-100 mb-2">
                                             <i class="fas fa-file-excel"></i> Excel (Regular)
                                         </a>
                                     </div>
@@ -259,7 +259,7 @@ if ($user_role !== 'data_entry') {
                                         </a>
                                     </div>
                                     <div class="col-md-3">
-                                        <a href="../api/export_excel_per_receipt.php?<?php echo http_build_query($_GET); ?>" class="btn btn-info w-100 mb-2">
+                                        <a href="../api/export_excel_per_receipt_phpspreadsheet.php?<?php echo http_build_query($_GET); ?>" class="btn btn-info w-100 mb-2">
                                             <i class="fas fa-file-excel"></i> Excel (Per Receipt)
                                         </a>
                                     </div>
@@ -376,7 +376,7 @@ if ($user_role !== 'data_entry') {
                                class="btn btn-outline-success btn-sm">
                                 <i class="fas fa-download me-1"></i>CSV
                             </a>
-                            <a href="../api/export_excel.php?<?php echo http_build_query($_GET); ?>"
+                            <a href="../api/export_excel_phpspreadsheet.php?<?php echo http_build_query($_GET); ?>"
                                class="btn btn-success btn-sm">
                                 <i class="fas fa-file-excel me-1"></i>Excel
                             </a>
@@ -384,7 +384,7 @@ if ($user_role !== 'data_entry') {
                                class="btn btn-outline-info btn-sm">
                                 <i class="fas fa-align-left me-1"></i>CSV (Per Receipt)
                             </a>
-                            <a href="../api/export_excel_per_receipt.php?<?php echo http_build_query($_GET); ?>"
+                            <a href="../api/export_excel_per_receipt_phpspreadsheet.php?<?php echo http_build_query($_GET); ?>"
                                class="btn btn-info btn-sm">
                                 <i class="fas fa-file-excel me-1"></i>Excel (Per Receipt)
                             </a>
