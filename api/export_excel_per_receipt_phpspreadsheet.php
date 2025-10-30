@@ -14,6 +14,47 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 
+// Helper function to parse deductions - returns arrays for separate rows
+function parseDeductions($deductions_string) {
+    $types = [];
+    $amounts = [];
+    $descriptions = [];
+
+    if (empty($deductions_string)) {
+        return [[], [], []];
+    }
+
+    $deduction_parts = explode('; ', $deductions_string);
+
+    foreach ($deduction_parts as $part) {
+        $part = trim($part);
+
+        // Parse format: "type: amount (description)" - description can be empty
+        if (preg_match('/^(.+?):\s*([0-9,]+\.?\d*)\s*\((.*?)\)$/', $part, $matches)) {
+            $types[] = trim($matches[1]);
+            $amounts[] = trim($matches[2]);
+            $descriptions[] = trim($matches[3]); // Can be empty string
+        } else if (preg_match('/^(.+?):\s*([0-9,]+\.?\d*)\s*\(\s*\)$/', $part, $matches)) {
+            // Format with empty parentheses: "type: amount ()"
+            $types[] = trim($matches[1]);
+            $amounts[] = trim($matches[2]);
+            $descriptions[] = '';
+        } else if (preg_match('/^(.+?):\s*([0-9,]+\.?\d*)$/', $part, $matches)) {
+            // Format without parentheses: "type: amount"
+            $types[] = trim($matches[1]);
+            $amounts[] = trim($matches[2]);
+            $descriptions[] = '';
+        } else {
+            // Fallback for different formats
+            $types[] = trim($part);
+            $amounts[] = '';
+            $descriptions[] = '';
+        }
+    }
+
+    return [$types, $amounts, $descriptions];
+}
+
 // Check if user is logged in
 if (!isset($_SESSION['user_id'])) {
     header('Location: ../login.php');
@@ -123,6 +164,39 @@ $query = "
 $stmt = $db->prepare($query);
 $stmt->execute($params);
 $expenses = $stmt->fetchAll();
+
+if (empty($expenses)) {
+    die('No data found to export. Please check your filters.');
+}
+
+// Step 2: Get receipts with deductions for each expense
+$expense_receipts = [];
+foreach ($expenses as $expense) {
+    $receipt_sql = "
+        SELECT
+            rn.receipt_number,
+            rn.amount as receipt_amount,
+            rn.gross_amount,
+            rn.net_amount_calculated,
+            rn.has_deductions,
+            rn.description as receipt_description,
+            GROUP_CONCAT(
+                CONCAT(rd.deduction_type, ': ', rd.amount, ' (', COALESCE(rd.description, ''), ')')
+                SEPARATOR '; '
+            ) as deductions
+        FROM receipt_numbers rn
+        LEFT JOIN receipt_deductions rd ON rn.id = rd.receipt_number_id
+        WHERE rn.expense_id = ?
+        GROUP BY rn.id
+        ORDER BY rn.id ASC
+    ";
+
+    $stmt = $db->prepare($receipt_sql);
+    $stmt->execute([$expense['id']]);
+    $receipts = $stmt->fetchAll();
+
+    $expense_receipts[$expense['id']] = $receipts;
+}
 
 // Create new Spreadsheet object
 $spreadsheet = new Spreadsheet();
@@ -288,19 +362,8 @@ $row = 2;
 $sequence = 1;
 
 foreach ($expenses as $expense) {
-    // Get receipts for this expense
-    $receipt_query = "
-        SELECT
-            rn.receipt_number,
-            rn.amount
-        FROM receipt_numbers rn
-        WHERE rn.expense_id = ?
-        ORDER BY rn.receipt_number
-    ";
-    
-    $receipt_stmt = $db->prepare($receipt_query);
-    $receipt_stmt->execute([$expense['id']]);
-    $receipts = $receipt_stmt->fetchAll();
+    // Get receipts for this expense (already fetched with deductions)
+    $receipts = $expense_receipts[$expense['id']];
     
     // Status translation
     $status_thai = [
@@ -311,6 +374,25 @@ foreach ($expenses as $expense) {
         'returned' => 'ส่งคืน'
     ];
     
+    // Calculate receipt total for this expense (considering deductions)
+    $receipt_total = 0;
+    $gross_total = 0;
+    $net_total = 0;
+
+    foreach ($receipts as $receipt) {
+        $receipt_amount = floatval($receipt['receipt_amount'] ?? 0);
+        $gross_total += $receipt_amount;
+
+        if ($receipt['has_deductions'] && !empty($receipt['deductions'])) {
+            $net_total += floatval($receipt['net_amount_calculated'] ?? $receipt_amount);
+        } else {
+            $net_total += $receipt_amount;
+        }
+    }
+
+    $final_receipt_total = $net_total;
+    $amount_match = ($expense['total_amount'] == $final_receipt_total) ? 'ตรงกัน' : 'ไม่ตรงกัน';
+
     if (empty($receipts)) {
         // If no receipts, show expense data with empty receipt fields
         $data = [
@@ -329,47 +411,47 @@ foreach ($expenses as $expense) {
             $expense['payer'],
             $expense['withdrawal_date'],
             $expense['transfer_no'],
-            $expense['transfer_amount'],
-            $expense['total_amount'],
+            number_format($expense['transfer_amount'], 2),
+            number_format($expense['total_amount'], 2),
             '', // receipt_number
             '', // receipt_amount
             '', // receipt_details
             '', // deduction_type
             '', // deduction_amount
             '', // deduction_notes
-            $expense['receipt_total'] ?? 0, // receipt_total
-            ($expense['total_amount'] == ($expense['receipt_total'] ?? 0)) ? 'ตรงกัน' : 'ไม่ตรงกัน', // amount_match
+            number_format($final_receipt_total, 2), // receipt_total
+            $amount_match, // amount_match
             $status_thai[$expense['status']] ?? $expense['status'],
             $expense['additional_details'],
 
             // Verification fields
-            $expense['verification_amount'],
-            $expense['verification_transfer_no'],
-            $expense['verification_date'],
-            $expense['verification_by'],
-            $expense['batch_verification_id'],
+            $expense['verification_amount'] ? number_format($expense['verification_amount'], 2) : '',
+            $expense['verification_transfer_no'] ?? '',
+            $expense['verification_date'] ?? '',
+            $expense['verification_by'] ?? '',
+            $expense['batch_verification_id'] ?? '',
 
             // Review fields
-            $expense['reviewer_amount'],
-            $expense['reviewer_transfer_no'],
-            $expense['reviewer_date'],
-            $expense['reviewer_by'],
-            $expense['batch_review_id'],
+            $expense['reviewer_amount'] ? number_format($expense['reviewer_amount'], 2) : '',
+            $expense['reviewer_transfer_no'] ?? '',
+            $expense['reviewer_date'] ?? '',
+            $expense['reviewer_by'] ?? '',
+            $expense['batch_review_id'] ?? '',
 
             // Rejection/Return fields
-            $expense['rejection_reason'],
-            $expense['rejection_date'],
-            $expense['rejected_by'],
-            $expense['return_reason'],
-            $expense['return_date'],
-            $expense['returned_by'],
+            $expense['rejection_reason'] ?? '',
+            $expense['rejection_date'] ?? '',
+            $expense['rejected_by'] ?? '',
+            $expense['return_reason'] ?? '',
+            $expense['return_date'] ?? '',
+            $expense['returned_by'] ?? '',
 
             // System fields
-            $expense['created_by_name'],
-            $expense['created_at'],
-            $expense['updated_at']
+            $expense['created_by_name'] ?? '',
+            $expense['created_at'] ?? '',
+            $expense['updated_at'] ?? ''
         ];
-        
+
         $col = 'A';
         foreach ($data as $value) {
             $sheet->setCellValue($col . $row, $value);
@@ -377,85 +459,174 @@ foreach ($expenses as $expense) {
         }
         $row++;
     } else {
-        // Show each receipt on separate row
-        $first_receipt_row = true;
+        // Process each receipt with deductions
+        $first_expense_row = true;
         foreach ($receipts as $receipt) {
-            if ($first_receipt_row) {
-                // First row contains full expense data
-                $data = [
-                    $sequence,
-                    $expense['exno'],
-                    $expense['job_open_date'],
-                    $expense['bookingno'],
-                    $expense['item_name'],
-                    $expense['customer_name'],
-                    $expense['driver_name'],
-                    $expense['containerno'],
-                    $expense['vehicle_plate'],
-                    $expense['payment_account_no'],
-                    $expense['requester'],
-                    $expense['receiver'],
-                    $expense['payer'],
-                    $expense['withdrawal_date'],
-                    $expense['transfer_no'],
-                    $expense['transfer_amount'],
-                    $expense['total_amount'],
-                    $receipt['receipt_number'],
-                    $receipt['amount'],
-                    '', // receipt_details
-                    '', // deduction_type
-                    '', // deduction_amount
-                    '', // deduction_notes
-                    $expense['receipt_total'] ?? 0, // receipt_total
-                    ($expense['total_amount'] == ($expense['receipt_total'] ?? 0)) ? 'ตรงกัน' : 'ไม่ตรงกัน', // amount_match
-                    $status_thai[$expense['status']] ?? $expense['status'],
-                    $expense['additional_details'],
+            $receipt_amount = number_format(floatval($receipt['receipt_amount'] ?? 0), 2);
 
-                    // Verification fields
-                    $expense['verification_amount'],
-                    $expense['verification_transfer_no'],
-                    $expense['verification_date'],
-                    $expense['verification_by'],
-                    $expense['batch_verification_id'],
+            // Check if receipt has deductions
+            if ($receipt['has_deductions'] && !empty($receipt['deductions'])) {
+                // Parse deductions - returns arrays directly
+                list($deduction_types, $deduction_amounts, $deduction_descriptions) = parseDeductions($receipt['deductions']);
 
-                    // Review fields
-                    $expense['reviewer_amount'],
-                    $expense['reviewer_transfer_no'],
-                    $expense['reviewer_date'],
-                    $expense['reviewer_by'],
-                    $expense['batch_review_id'],
+                // Create rows for each deduction
+                for ($i = 0; $i < count($deduction_types); $i++) {
+                    if ($first_expense_row) {
+                        // First row: show all expense data
+                        $data = [
+                            $sequence,
+                            $expense['exno'],
+                            $expense['job_open_date'],
+                            $expense['bookingno'],
+                            $expense['item_name'],
+                            $expense['customer_name'],
+                            $expense['driver_name'],
+                            $expense['containerno'],
+                            $expense['vehicle_plate'],
+                            $expense['payment_account_no'],
+                            $expense['requester'],
+                            $expense['receiver'],
+                            $expense['payer'],
+                            $expense['withdrawal_date'],
+                            $expense['transfer_no'],
+                            number_format($expense['transfer_amount'], 2),
+                            number_format($expense['total_amount'], 2),
+                            $receipt['receipt_number'] ?? '',
+                            $receipt_amount,
+                            $receipt['receipt_description'] ?? '',
+                            $deduction_types[$i] ?? '',
+                            $deduction_amounts[$i] ?? '',
+                            $deduction_descriptions[$i] ?? '',
+                            number_format($final_receipt_total, 2),
+                            $amount_match,
+                            $status_thai[$expense['status']] ?? $expense['status'],
+                            $expense['additional_details'],
 
-                    // Rejection/Return fields
-                    $expense['rejection_reason'],
-                    $expense['rejection_date'],
-                    $expense['rejected_by'],
-                    $expense['return_reason'],
-                    $expense['return_date'],
-                    $expense['returned_by'],
+                            // Verification fields
+                            $expense['verification_amount'] ? number_format($expense['verification_amount'], 2) : '',
+                            $expense['verification_transfer_no'] ?? '',
+                            $expense['verification_date'] ?? '',
+                            $expense['verification_by'] ?? '',
+                            $expense['batch_verification_id'] ?? '',
 
-                    // System fields
-                    $expense['created_by_name'],
-                    $expense['created_at'],
-                    $expense['updated_at']
-                ];
-                $first_receipt_row = false;
+                            // Review fields
+                            $expense['reviewer_amount'] ? number_format($expense['reviewer_amount'], 2) : '',
+                            $expense['reviewer_transfer_no'] ?? '',
+                            $expense['reviewer_date'] ?? '',
+                            $expense['reviewer_by'] ?? '',
+                            $expense['batch_review_id'] ?? '',
+
+                            // Rejection/Return fields
+                            $expense['rejection_reason'] ?? '',
+                            $expense['rejection_date'] ?? '',
+                            $expense['rejected_by'] ?? '',
+                            $expense['return_reason'] ?? '',
+                            $expense['return_date'] ?? '',
+                            $expense['returned_by'] ?? '',
+
+                            // System fields
+                            $expense['created_by_name'] ?? '',
+                            $expense['created_at'] ?? '',
+                            $expense['updated_at'] ?? ''
+                        ];
+                        $first_expense_row = false;
+                    } else {
+                        // Subsequent rows: show only receipt and deduction data
+                        $data = array_fill(0, count($headers), '');
+                        $data[17] = $receipt['receipt_number'] ?? ''; // receipt_number
+                        $data[18] = $receipt_amount; // receipt_amount
+                        $data[19] = $receipt['receipt_description'] ?? ''; // receipt_description
+                        $data[20] = $deduction_types[$i] ?? ''; // deduction_type
+                        $data[21] = $deduction_amounts[$i] ?? ''; // deduction_amount
+                        $data[22] = $deduction_descriptions[$i] ?? ''; // deduction_notes
+                    }
+
+                    $col = 'A';
+                    foreach ($data as $value) {
+                        $sheet->setCellValue($col . $row, $value);
+                        $col++;
+                    }
+                    $row++;
+                }
             } else {
-                // Subsequent rows show only receipt data
-                $empty_count = count($headers) - 2; // Total headers minus receipt_number and receipt_amount
-                $data = array_fill(0, $empty_count, ''); // Fill with empty strings
-                $data[17] = $receipt['receipt_number']; // receipt_number position
-                $data[18] = $receipt['amount']; // receipt_amount position
+                // Receipt without deductions
+                if ($first_expense_row) {
+                    // First row: show all expense data
+                    $data = [
+                        $sequence,
+                        $expense['exno'],
+                        $expense['job_open_date'],
+                        $expense['bookingno'],
+                        $expense['item_name'],
+                        $expense['customer_name'],
+                        $expense['driver_name'],
+                        $expense['containerno'],
+                        $expense['vehicle_plate'],
+                        $expense['payment_account_no'],
+                        $expense['requester'],
+                        $expense['receiver'],
+                        $expense['payer'],
+                        $expense['withdrawal_date'],
+                        $expense['transfer_no'],
+                        number_format($expense['transfer_amount'], 2),
+                        number_format($expense['total_amount'], 2),
+                        $receipt['receipt_number'] ?? '',
+                        $receipt_amount,
+                        $receipt['receipt_description'] ?? '',
+                        '', // deduction_type
+                        '', // deduction_amount
+                        '', // deduction_notes
+                        number_format($final_receipt_total, 2),
+                        $amount_match,
+                        $status_thai[$expense['status']] ?? $expense['status'],
+                        $expense['additional_details'],
+
+                        // Verification fields
+                        $expense['verification_amount'] ? number_format($expense['verification_amount'], 2) : '',
+                        $expense['verification_transfer_no'] ?? '',
+                        $expense['verification_date'] ?? '',
+                        $expense['verification_by'] ?? '',
+                        $expense['batch_verification_id'] ?? '',
+
+                        // Review fields
+                        $expense['reviewer_amount'] ? number_format($expense['reviewer_amount'], 2) : '',
+                        $expense['reviewer_transfer_no'] ?? '',
+                        $expense['reviewer_date'] ?? '',
+                        $expense['reviewer_by'] ?? '',
+                        $expense['batch_review_id'] ?? '',
+
+                        // Rejection/Return fields
+                        $expense['rejection_reason'] ?? '',
+                        $expense['rejection_date'] ?? '',
+                        $expense['rejected_by'] ?? '',
+                        $expense['return_reason'] ?? '',
+                        $expense['return_date'] ?? '',
+                        $expense['returned_by'] ?? '',
+
+                        // System fields
+                        $expense['created_by_name'] ?? '',
+                        $expense['created_at'] ?? '',
+                        $expense['updated_at'] ?? ''
+                    ];
+                    $first_expense_row = false;
+                } else {
+                    // Subsequent rows: show only receipt data
+                    $data = array_fill(0, count($headers), '');
+                    $data[17] = $receipt['receipt_number'] ?? ''; // receipt_number
+                    $data[18] = $receipt_amount; // receipt_amount
+                    $data[19] = $receipt['receipt_description'] ?? ''; // receipt_description
+                }
+
+                $col = 'A';
+                foreach ($data as $value) {
+                    $sheet->setCellValue($col . $row, $value);
+                    $col++;
+                }
+                $row++;
             }
-            
-            $col = 'A';
-            foreach ($data as $value) {
-                $sheet->setCellValue($col . $row, $value);
-                $col++;
-            }
-            $row++;
         }
     }
-    
+
     $sequence++;
 }
 
