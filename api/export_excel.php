@@ -311,7 +311,7 @@ foreach ($expenses as $expense) {
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['driver_name']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['container_no']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['vehicle_plate']) . '</Data></Cell>' . "\n";
-    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['payment_account']) . '</Data></Cell>' . "\n";
+    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['payment_account_no']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['requester']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['receiver']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['payer']) . '</Data></Cell>' . "\n";

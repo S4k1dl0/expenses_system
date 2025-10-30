@@ -227,7 +227,7 @@ echo '<Worksheet ss:Name="รายงานแยกตามใบเสร็
 echo '<Table>' . "\n";
 
 // Column widths
-$column_widths = [80, 120, 100, 120, 150, 150, 120, 100, 100, 120, 120, 120, 120, 100, 120, 100, 100, 120, 100, 100, 100, 100, 100, 200];
+$column_widths = [80, 120, 100, 120, 150, 150, 120, 100, 100, 120, 120, 120, 120, 100, 120, 100, 100, 120, 100, 100, 200, 120, 120];
 foreach ($column_widths as $width) {
     echo '<Column ss:Width="' . $width . '"/>' . "\n";
 }
@@ -253,10 +253,6 @@ $headers = [
     'จำนวนเงินรวม',
     'เลขที่ใบเสร็จ',
     'จำนวนเงินใบเสร็จ',
-    'จำนวนเงินหัก',
-    'จำนวนเงินสุทธิ',
-    'ประเภทการหัก',
-    'หมายเหตุการหัก',
     'สถานะ',
     'รายละเอียดเพิ่มเติม',
     'สร้างโดย',
@@ -278,10 +274,7 @@ foreach ($expenses as $expense) {
     $receipt_query = "
         SELECT
             rn.receipt_number,
-            rn.amount,
-            rn.deduction_amount,
-            rn.deduction_type,
-            rn.deduction_notes
+            rn.amount
         FROM receipt_numbers rn
         WHERE rn.expense_id = ?
         ORDER BY rn.receipt_number
@@ -384,14 +377,6 @@ foreach ($expenses as $expense) {
             // Receipt data
             echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($receipt['receipt_number']) . '</Data></Cell>' . "\n";
             echo '<Cell ss:StyleID="Number"><Data ss:Type="Number">' . ($receipt['amount'] ?: 0) . '</Data></Cell>' . "\n";
-            echo '<Cell ss:StyleID="Number"><Data ss:Type="Number">' . ($receipt['deduction_amount'] ?: 0) . '</Data></Cell>' . "\n";
-
-            // Net amount (receipt amount - deduction amount)
-            $net_amount = ($receipt['amount'] ?: 0) - ($receipt['deduction_amount'] ?: 0);
-            echo '<Cell ss:StyleID="Number"><Data ss:Type="Number">' . $net_amount . '</Data></Cell>' . "\n";
-
-            echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($receipt['deduction_type']) . '</Data></Cell>' . "\n";
-            echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($receipt['deduction_notes']) . '</Data></Cell>' . "\n";
 
             if ($first_expense_row) {
                 // Status and other fields only on first row
