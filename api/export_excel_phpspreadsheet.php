@@ -13,6 +13,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 
 // Check if user is logged in
 if (!isset($_SESSION['user_id'])) {
@@ -205,7 +206,8 @@ foreach ($headers as $header) {
 }
 
 // Style headers
-$headerRange = 'A1:' . chr(64 + count($headers)) . '1';
+$lastColumn = Coordinate::stringFromColumnIndex(count($headers));
+$headerRange = 'A1:' . $lastColumn . '1';
 $sheet->getStyle($headerRange)->applyFromArray([
     'font' => [
         'bold' => true,
@@ -413,7 +415,8 @@ foreach ($expenses as $expense) {
 
 // Style data rows
 if ($row > 2) {
-    $dataRange = 'A2:' . chr(64 + count($headers)) . ($row - 1);
+    $lastColumn = Coordinate::stringFromColumnIndex(count($headers));
+    $dataRange = 'A2:' . $lastColumn . ($row - 1);
     $sheet->getStyle($dataRange)->applyFromArray([
         'font' => [
             'name' => 'Tahoma',
