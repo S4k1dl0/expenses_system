@@ -4,6 +4,10 @@ require_once '../config/database.php';
 require_once '../includes/functions.php';
 require_once '../vendor/autoload.php';
 
+// Initialize database connection
+$database = new Database();
+$db = $database->getConnection();
+
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
