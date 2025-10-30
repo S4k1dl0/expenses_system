@@ -88,7 +88,7 @@ $query = "
         e.verification_transfer_no,
         e.verification_date,
         e.verification_by,
-        e.verification_batch_id,
+        e.batch_verification_id,
         
         -- Review fields
         e.reviewer_amount,
@@ -356,7 +356,7 @@ foreach ($expenses as $expense) {
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['verification_transfer_no']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['verification_date']) . '</Data></Cell>' . "\n";
     echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['verification_by']) . '</Data></Cell>' . "\n";
-    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['verification_batch_id']) . '</Data></Cell>' . "\n";
+    echo '<Cell ss:StyleID="Data"><Data ss:Type="String">' . encodeForExcel($expense['batch_verification_id']) . '</Data></Cell>' . "\n";
 
     // Review fields
     echo '<Cell ss:StyleID="Number"><Data ss:Type="Number">' . ($expense['reviewer_amount'] ?: 0) . '</Data></Cell>' . "\n";

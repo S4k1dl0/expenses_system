@@ -88,7 +88,7 @@ $query = "
         e.verification_transfer_no,
         e.verification_date,
         e.verification_by,
-        e.verification_batch_id,
+        e.batch_verification_id,
         
         -- Review fields
         e.reviewer_amount,
