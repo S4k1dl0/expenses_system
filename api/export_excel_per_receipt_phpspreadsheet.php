@@ -81,18 +81,18 @@ if ($user_role === 'data_entry') {
 
 // Date filters (support both formats)
 if (!empty($_GET['start_date'])) {
-    $where_conditions[] = "DATE(e.created_at) >= ?";
+    $where_conditions[] = "DATE(e.job_open_date) >= ?";
     $params[] = $_GET['start_date'];
 } elseif (!empty($_GET['date_from'])) {
-    $where_conditions[] = "DATE(e.created_at) >= ?";
+    $where_conditions[] = "DATE(e.job_open_date) >= ?";
     $params[] = $_GET['date_from'];
 }
 
 if (!empty($_GET['end_date'])) {
-    $where_conditions[] = "DATE(e.created_at) <= ?";
+    $where_conditions[] = "DATE(e.job_open_date) <= ?";
     $params[] = $_GET['end_date'];
 } elseif (!empty($_GET['date_to'])) {
-    $where_conditions[] = "DATE(e.created_at) <= ?";
+    $where_conditions[] = "DATE(e.job_open_date) <= ?";
     $params[] = $_GET['date_to'];
 }
 
