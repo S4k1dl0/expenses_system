@@ -38,15 +38,28 @@ if ($user_role === 'data_entry') {
     $params[] = $user_id;
 }
 
-// Date filters
+// Date filters (support both formats)
 if (!empty($_GET['start_date'])) {
     $where_conditions[] = "DATE(e.created_at) >= ?";
     $params[] = $_GET['start_date'];
+} elseif (!empty($_GET['date_from'])) {
+    $where_conditions[] = "DATE(e.created_at) >= ?";
+    $params[] = $_GET['date_from'];
 }
 
 if (!empty($_GET['end_date'])) {
     $where_conditions[] = "DATE(e.created_at) <= ?";
     $params[] = $_GET['end_date'];
+} elseif (!empty($_GET['date_to'])) {
+    $where_conditions[] = "DATE(e.created_at) <= ?";
+    $params[] = $_GET['date_to'];
+}
+
+// Search filter (from expenses/list.php)
+if (!empty($_GET['search'])) {
+    $where_conditions[] = "(e.exno LIKE ? OR e.bookingno LIKE ? OR i.name LIKE ? OR c.name LIKE ? OR d.name LIKE ?)";
+    $search_param = '%' . $_GET['search'] . '%';
+    $params = array_merge($params, [$search_param, $search_param, $search_param, $search_param, $search_param]);
 }
 
 // Status filter
