@@ -1,4 +1,8 @@
 <?php
+// Set memory limit and error reporting for Excel generation
+ini_set('memory_limit', '256M');
+ini_set('max_execution_time', 300);
+
 session_start();
 require_once '../config/database.php';
 require_once '../includes/functions.php';
@@ -440,19 +444,30 @@ if ($row > 2) {
     }
 }
 
+// Clean output buffer to prevent corruption
+if (ob_get_level()) {
+    ob_end_clean();
+}
+
 // Set headers for download
 $filename = 'expenses_export_' . date('Y-m-d_H-i-s') . '.xlsx';
 header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 header('Content-Disposition: attachment; filename="' . $filename . '"');
-header('Cache-Control: max-age=0');
-header('Cache-Control: max-age=1');
-header('Expires: Mon, 26 Jul 1997 05:00:00 GMT');
-header('Last-Modified: ' . gmdate('D, d M Y H:i:s') . ' GMT');
-header('Cache-Control: cache, must-revalidate');
-header('Pragma: public');
+header('Cache-Control: no-cache, no-store, must-revalidate');
+header('Pragma: no-cache');
+header('Expires: 0');
 
-// Save and output
-$writer = new Xlsx($spreadsheet);
-$writer->save('php://output');
+// Save and output with error handling
+try {
+    $writer = new Xlsx($spreadsheet);
+    $writer->save('php://output');
+} catch (Exception $e) {
+    // Clear any output and show error
+    if (ob_get_level()) {
+        ob_end_clean();
+    }
+    header('Content-Type: text/plain');
+    echo 'Error generating Excel file: ' . $e->getMessage();
+}
 exit();
 ?>
