@@ -141,7 +141,7 @@ $spreadsheet->getProperties()
 // Set worksheet title
 $sheet->setTitle('รายงานแยกตามใบเสร็จ');
 
-// Headers in Thai
+// Headers in Thai (matching CSV per receipt format)
 $headers = [
     'ลำดับ',
     'เลขที่ค่าใช้จ่าย',
@@ -162,8 +162,38 @@ $headers = [
     'จำนวนเงินรวม',
     'เลขที่ใบเสร็จ',
     'จำนวนเงินใบเสร็จ',
+    'รายละเอียดใบเสร็จ',
+    'ประเภทหัก',
+    'จำนวนเงินหัก',
+    'รายละเอียดหัก',
+    'รวมใบเสร็จ',
+    'จำนวนเงินตรงกัน',
     'สถานะ',
     'รายละเอียดเพิ่มเติม',
+
+    // Verification fields
+    'จำนวนเงิน (ตรวจสอบ)',
+    'เลขที่โอน (ตรวจสอบ)',
+    'วันที่ (ตรวจสอบ)',
+    'ตรวจสอบโดย',
+    'รหัสชุดตรวจสอบ',
+
+    // Review fields
+    'จำนวนเงิน (อนุมัติ)',
+    'เลขที่โอน (อนุมัติ)',
+    'วันที่ (อนุมัติ)',
+    'อนุมัติโดย',
+    'รหัสชุดอนุมัติ',
+
+    // Rejection/Return fields
+    'เหตุผลปฏิเสธ',
+    'วันที่ปฏิเสธ',
+    'ปฏิเสธโดย',
+    'เหตุผลส่งคืน',
+    'วันที่ส่งคืน',
+    'ส่งคืนโดย',
+
+    // System fields
     'สร้างโดย',
     'วันที่สร้าง',
     'วันที่อัปเดต'
@@ -199,7 +229,7 @@ $sheet->getStyle($headerRange)->applyFromArray([
     ],
 ]);
 
-// Set column widths
+// Set column widths (matching CSV per receipt format)
 $columnWidths = [
     'A' => 8,   // ลำดับ
     'B' => 15,  // เลขที่ค่าใช้จ่าย
@@ -218,13 +248,35 @@ $columnWidths = [
     'O' => 15,  // เลขที่โอน
     'P' => 15,  // จำนวนเงินโอน
     'Q' => 15,  // จำนวนเงินรวม
-    'R' => 15,  // เลขที่ใบเสร็จ
+    'R' => 20,  // เลขที่ใบเสร็จ
     'S' => 15,  // จำนวนเงินใบเสร็จ
-    'T' => 12,  // สถานะ
-    'U' => 25,  // รายละเอียดเพิ่มเติม
-    'V' => 15,  // สร้างโดย
-    'W' => 15,  // วันที่สร้าง
-    'X' => 15,  // วันที่อัปเดต
+    'T' => 25,  // รายละเอียดใบเสร็จ
+    'U' => 12,  // ประเภทหัก
+    'V' => 15,  // จำนวนเงินหัก
+    'W' => 25,  // รายละเอียดหัก
+    'X' => 15,  // รวมใบเสร็จ
+    'Y' => 15,  // จำนวนเงินตรงกัน
+    'Z' => 12,  // สถานะ
+    'AA' => 25, // รายละเอียดเพิ่มเติม
+    'AB' => 15, // จำนวนเงิน (ตรวจสอบ)
+    'AC' => 15, // เลขที่โอน (ตรวจสอบ)
+    'AD' => 12, // วันที่ (ตรวจสอบ)
+    'AE' => 15, // ตรวจสอบโดย
+    'AF' => 15, // รหัสชุดตรวจสอบ
+    'AG' => 15, // จำนวนเงิน (อนุมัติ)
+    'AH' => 15, // เลขที่โอน (อนุมัติ)
+    'AI' => 12, // วันที่ (อนุมัติ)
+    'AJ' => 15, // อนุมัติโดย
+    'AK' => 15, // รหัสชุดอนุมัติ
+    'AL' => 25, // เหตุผลปฏิเสธ
+    'AM' => 12, // วันที่ปฏิเสธ
+    'AN' => 15, // ปฏิเสธโดย
+    'AO' => 25, // เหตุผลส่งคืน
+    'AP' => 12, // วันที่ส่งคืน
+    'AQ' => 15, // ส่งคืนโดย
+    'AR' => 15, // สร้างโดย
+    'AS' => 12, // วันที่สร้าง
+    'AT' => 12, // วันที่อัปเดต
 ];
 
 foreach ($columnWidths as $column => $width) {
@@ -281,8 +333,38 @@ foreach ($expenses as $expense) {
             $expense['total_amount'],
             '', // receipt_number
             '', // receipt_amount
+            '', // receipt_details
+            '', // deduction_type
+            '', // deduction_amount
+            '', // deduction_notes
+            $expense['receipt_total'] ?? 0, // receipt_total
+            ($expense['total_amount'] == ($expense['receipt_total'] ?? 0)) ? 'ตรงกัน' : 'ไม่ตรงกัน', // amount_match
             $status_thai[$expense['status']] ?? $expense['status'],
             $expense['additional_details'],
+
+            // Verification fields
+            $expense['verification_amount'],
+            $expense['verification_transfer_no'],
+            $expense['verification_date'],
+            $expense['verification_by'],
+            $expense['batch_verification_id'],
+
+            // Review fields
+            $expense['reviewer_amount'],
+            $expense['reviewer_transfer_no'],
+            $expense['reviewer_date'],
+            $expense['reviewer_by'],
+            $expense['batch_review_id'],
+
+            // Rejection/Return fields
+            $expense['rejection_reason'],
+            $expense['rejection_date'],
+            $expense['rejected_by'],
+            $expense['return_reason'],
+            $expense['return_date'],
+            $expense['returned_by'],
+
+            // System fields
             $expense['created_by_name'],
             $expense['created_at'],
             $expense['updated_at']
@@ -320,8 +402,38 @@ foreach ($expenses as $expense) {
                     $expense['total_amount'],
                     $receipt['receipt_number'],
                     $receipt['amount'],
+                    '', // receipt_details
+                    '', // deduction_type
+                    '', // deduction_amount
+                    '', // deduction_notes
+                    $expense['receipt_total'] ?? 0, // receipt_total
+                    ($expense['total_amount'] == ($expense['receipt_total'] ?? 0)) ? 'ตรงกัน' : 'ไม่ตรงกัน', // amount_match
                     $status_thai[$expense['status']] ?? $expense['status'],
                     $expense['additional_details'],
+
+                    // Verification fields
+                    $expense['verification_amount'],
+                    $expense['verification_transfer_no'],
+                    $expense['verification_date'],
+                    $expense['verification_by'],
+                    $expense['batch_verification_id'],
+
+                    // Review fields
+                    $expense['reviewer_amount'],
+                    $expense['reviewer_transfer_no'],
+                    $expense['reviewer_date'],
+                    $expense['reviewer_by'],
+                    $expense['batch_review_id'],
+
+                    // Rejection/Return fields
+                    $expense['rejection_reason'],
+                    $expense['rejection_date'],
+                    $expense['rejected_by'],
+                    $expense['return_reason'],
+                    $expense['return_date'],
+                    $expense['returned_by'],
+
+                    // System fields
                     $expense['created_by_name'],
                     $expense['created_at'],
                     $expense['updated_at']
@@ -329,12 +441,10 @@ foreach ($expenses as $expense) {
                 $first_receipt_row = false;
             } else {
                 // Subsequent rows show only receipt data
-                $data = [
-                    '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', // Empty expense fields
-                    $receipt['receipt_number'],
-                    $receipt['amount'],
-                    '', '', '', '', '' // Empty status and other fields
-                ];
+                $empty_count = count($headers) - 2; // Total headers minus receipt_number and receipt_amount
+                $data = array_fill(0, $empty_count, ''); // Fill with empty strings
+                $data[17] = $receipt['receipt_number']; // receipt_number position
+                $data[18] = $receipt['amount']; // receipt_amount position
             }
             
             $col = 'A';
