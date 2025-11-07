@@ -14,6 +14,7 @@ $user_id = $_SESSION['user_id'];
 $user_role = $_SESSION['role'];
 
 // Get filter parameters
+$search = $_GET['search'] ?? '';
 $date_from = $_GET['date_from'] ?? date('Y-m-01'); // First day of current month
 $date_to = $_GET['date_to'] ?? date('Y-m-d'); // Today
 $status_filter = $_GET['status'] ?? '';
@@ -30,6 +31,13 @@ if ($user_role === 'data_entry') {
     $params[] = $user_id;
 }
 // report_viewer, verification, reviewer, and administrator can see all data
+
+// Search filter
+if (!empty($search)) {
+    $where_conditions[] = '(e.exno LIKE ? OR e.bookingno LIKE ? OR i.name LIKE ? OR c.name LIKE ? OR d.name LIKE ?)';
+    $search_param = '%' . $search . '%';
+    $params = array_merge($params, [$search_param, $search_param, $search_param, $search_param, $search_param]);
+}
 
 // Date filters
 if (!empty($date_from)) {
@@ -156,14 +164,20 @@ if ($user_role !== 'data_entry') {
                 <!-- Filters -->
                 <div class="search-filter-bar">
                     <form method="GET" class="row g-3">
-                        <div class="col-md-3">
+                        <div class="col-md-4">
+                            <label for="search" class="form-label">Search</label>
+                            <input type="text" class="form-control" id="search" name="search"
+                                   placeholder="Search by expense no, booking no, item, customer, or driver..."
+                                   value="<?php echo htmlspecialchars($search ?? ''); ?>">
+                        </div>
+                        <div class="col-md-2">
                             <label for="date_from" class="form-label">Date From</label>
-                            <input type="date" class="form-control" id="date_from" name="date_from" 
+                            <input type="date" class="form-control" id="date_from" name="date_from"
                                    value="<?php echo htmlspecialchars($date_from); ?>">
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-2">
                             <label for="date_to" class="form-label">Date To</label>
-                            <input type="date" class="form-control" id="date_to" name="date_to" 
+                            <input type="date" class="form-control" id="date_to" name="date_to"
                                    value="<?php echo htmlspecialchars($date_to); ?>">
                         </div>
                         <div class="col-md-2">

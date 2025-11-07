@@ -17,6 +17,8 @@ $user_role = $_SESSION['role'];
 
 // Get filter parameters
 $search = $_GET['search'] ?? '';
+$date_from = $_GET['date_from'] ?? '';
+$date_to = $_GET['date_to'] ?? '';
 $status_filter = $_GET['status'] ?? '';
 $page = max(1, (int)($_GET['page'] ?? 1));
 $per_page = 20;
@@ -37,6 +39,17 @@ if (!empty($search)) {
     $where_conditions[] = '(e.exno LIKE ? OR e.bookingno LIKE ? OR i.name LIKE ? OR c.name LIKE ? OR d.name LIKE ?)';
     $search_param = '%' . $search . '%';
     $params = array_merge($params, [$search_param, $search_param, $search_param, $search_param, $search_param]);
+}
+
+// Date filters
+if (!empty($date_from)) {
+    $where_conditions[] = 'DATE(e.job_open_date) >= ?';
+    $params[] = $date_from;
+}
+
+if (!empty($date_to)) {
+    $where_conditions[] = 'DATE(e.job_open_date) <= ?';
+    $params[] = $date_to;
 }
 
 // Status filter
@@ -109,13 +122,23 @@ $expenses = $stmt->fetchAll();
                 <!-- Search and Filter -->
                 <div class="search-filter-bar">
                     <form method="GET" class="row g-3">
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label for="search" class="form-label">Search</label>
-                            <input type="text" class="form-control" id="search" name="search" 
+                            <input type="text" class="form-control" id="search" name="search"
                                    placeholder="Search by expense no, booking no, item, customer, or driver..."
                                    value="<?php echo htmlspecialchars($search); ?>">
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-2">
+                            <label for="date_from" class="form-label">Date From</label>
+                            <input type="date" class="form-control" id="date_from" name="date_from"
+                                   value="<?php echo htmlspecialchars($date_from ?? ''); ?>">
+                        </div>
+                        <div class="col-md-2">
+                            <label for="date_to" class="form-label">Date To</label>
+                            <input type="date" class="form-control" id="date_to" name="date_to"
+                                   value="<?php echo htmlspecialchars($date_to ?? ''); ?>">
+                        </div>
+                        <div class="col-md-2">
                             <label for="status" class="form-label">Status</label>
                             <select class="form-select" id="status" name="status">
                                 <option value="">All Statuses</option>
@@ -127,15 +150,15 @@ $expenses = $stmt->fetchAll();
                                 <option value="returned" <?php echo $status_filter === 'returned' ? 'selected' : ''; ?>>Returned</option>
                             </select>
                         </div>
-                        <div class="col-md-2">
+                        <div class="col-md-1">
                             <label class="form-label">&nbsp;</label>
                             <div class="d-grid">
                                 <button type="submit" class="btn btn-primary">
-                                    <i class="fas fa-search me-1"></i>Search
+                                    <i class="fas fa-search me-1"></i>Filter
                                 </button>
                             </div>
                         </div>
-                        <div class="col-md-2">
+                        <div class="col-md-1">
                             <label class="form-label">&nbsp;</label>
                             <div class="d-grid">
                                 <a href="list.php" class="btn btn-outline-warning">
