@@ -88,12 +88,16 @@ $expenses = $stmt->fetchAll();
 $summary_stmt = $db->prepare("
     SELECT
         COUNT(*) as total_count,
-        SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) as open_count,
-        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_count,
-        SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) as success_count,
-        SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) as rejected_count,
-        SUM(CASE WHEN status = 'checked' THEN 1 ELSE 0 END) as check_count
+        SUM(CASE WHEN e.status = 'open' THEN 1 ELSE 0 END) as open_count,
+        SUM(CASE WHEN e.status = 'pending' THEN 1 ELSE 0 END) as pending_count,
+        SUM(CASE WHEN e.status = 'success' THEN 1 ELSE 0 END) as success_count,
+        SUM(CASE WHEN e.status = 'rejected' THEN 1 ELSE 0 END) as rejected_count,
+        SUM(CASE WHEN e.status = 'checked' THEN 1 ELSE 0 END) as check_count
     FROM expenses e
+    LEFT JOIN items i ON e.item_id = i.id
+    LEFT JOIN customers c ON e.customer_id = c.id
+    LEFT JOIN drivers d ON e.driver_id = d.id
+    LEFT JOIN users u ON e.created_by = u.id
     $where_clause
 ");
 
