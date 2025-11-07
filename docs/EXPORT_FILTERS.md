@@ -8,13 +8,15 @@ All export functions now support the same filters as the web interface, ensuring
 
 ### 1. Date Filters
 
-**From Reports Page (`reports/index.php`):**
+**Available on Both Pages:**
 - `date_from` - Start date (YYYY-MM-DD format)
 - `date_to` - End date (YYYY-MM-DD format)
 
 **Legacy Support:**
 - `start_date` - Alternative start date parameter
 - `end_date` - Alternative end date parameter
+
+**Database Field:** Filters by `job_open_date` (not `created_at`)
 
 **Example:**
 ```
@@ -23,10 +25,10 @@ All export functions now support the same filters as the web interface, ensuring
 
 ### 2. Search Filter
 
-**From Expenses List (`expenses/list.php`):**
+**Available on Both Pages:**
 - `search` - Text search across multiple fields:
   - Expense Number (`exno`)
-  - Booking Number (`bookingno`) 
+  - Booking Number (`bookingno`)
   - Item Name (`item.name`)
   - Customer Name (`customer.name`)
   - Driver Name (`driver.name`)
@@ -74,12 +76,12 @@ All export functions now support the same filters as the web interface, ensuring
 ### 📋 Filter Logic:
 
 ```php
-// Date filters (flexible parameter names)
+// Date filters (flexible parameter names) - Uses job_open_date
 if (!empty($_GET['start_date'])) {
-    $where_conditions[] = "DATE(e.created_at) >= ?";
+    $where_conditions[] = "DATE(e.job_open_date) >= ?";
     $params[] = $_GET['start_date'];
 } elseif (!empty($_GET['date_from'])) {
-    $where_conditions[] = "DATE(e.created_at) >= ?";
+    $where_conditions[] = "DATE(e.job_open_date) >= ?";
     $params[] = $_GET['date_from'];
 }
 
@@ -99,28 +101,40 @@ if (!empty($_GET['status']) && $_GET['status'] !== 'all') {
 
 ## 🚀 Usage Examples
 
-### From Reports Page:
+### From Reports Page (Full Filters):
 ```html
-<!-- Date range filter -->
-<a href="../api/export_excel_phpspreadsheet.php?date_from=2024-01-01&date_to=2024-12-31&status=pending">
-    Export Pending Expenses (Jan-Dec 2024)
+<!-- Search, date range, and status filter -->
+<a href="../api/export_excel_phpspreadsheet.php?search=EXP001&date_from=2024-01-01&date_to=2024-12-31&status=pending">
+    Export Pending Expenses with "EXP001" (Jan-Dec 2024)
 </a>
 ```
 
-### From Expenses List:
+### From Expenses List (Full Filters):
 ```html
-<!-- Search and status filter -->
-<a href="../api/export_excel_phpspreadsheet.php?search=customer123&status=verified">
-    Export Verified Expenses for Customer123
+<!-- Search, date range, and status filter -->
+<a href="../api/export_excel_phpspreadsheet.php?search=customer123&date_from=2024-06-01&date_to=2024-06-30&status=verified">
+    Export Verified Expenses for Customer123 (June 2024)
 </a>
 ```
 
 ### Combined Filters:
 ```html
-<!-- Multiple filters -->
-<a href="../api/export_excel_phpspreadsheet.php?date_from=2024-01-01&search=EXP&status=pending&user_id=5">
-    Export Pending Expenses starting with "EXP" from Jan 2024 by User 5
+<!-- All filters combined -->
+<a href="../api/export_excel_phpspreadsheet.php?search=EXP&date_from=2024-01-01&date_to=2024-12-31&status=pending&user_id=5">
+    Export Pending Expenses with "EXP" from 2024 by User 5
 </a>
+```
+
+## 📱 UI Filter Layout
+
+### Reports Page Layout:
+```
+[Search Input (4 cols)] [Date From (2 cols)] [Date To (2 cols)] [Status (2 cols)] [User (2 cols)] [Filter] [Reset]
+```
+
+### Expenses List Layout:
+```
+[Search Input (3 cols)] [Date From (2 cols)] [Date To (2 cols)] [Status (2 cols)] [Filter] [Reset] [Reports]
 ```
 
 ## 🔧 Implementation in UI
