@@ -436,10 +436,35 @@ try {
                                     <td>
                                         <?php echo htmlspecialchars($expense['driver_name'] ?: '-'); ?>
                                     </td>
-                                    <td>
+                                    <td class="text-end">
                                         <span class="text-success">
                                             ฿<?php echo number_format($expense['transfer_amount'], 2); ?>
                                         </span>
+                                    </td>
+                                    <td>
+                                        <?php
+                                        // Get receipt numbers for this expense
+                                        $stmt = $db->prepare("SELECT receipt_number, amount FROM receipt_numbers WHERE expense_id = ? ORDER BY id");
+                                        $stmt->execute([$expense['id']]);
+                                        $receipts = $stmt->fetchAll();
+
+                                        if (!empty($receipts)):
+                                            $total_receipt_amount = 0;
+                                            foreach ($receipts as $receipt):
+                                                $total_receipt_amount += $receipt['amount'];
+                                        ?>
+                                            <span class="badge bg-light text-dark me-1 mb-1">
+                                                <?php echo htmlspecialchars($receipt['receipt_number']); ?>
+                                                <small class="text-success">(<?php echo number_format($receipt['amount'], 2); ?>)</small>
+                                            </span><br>
+                                        <?php endforeach; ?>
+                                            <small class="text-muted">Total: <span class="text-success fw-bold"><?php echo number_format($total_receipt_amount, 2); ?> บาท</span></small>
+                                        <?php else: ?>
+                                            <span class="text-muted">No receipts</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php echo $expense['withdrawal_date'] ? formatDate($expense['withdrawal_date']) : '<span class="text-muted">-</span>'; ?>
                                     </td>
                                     <td>
                                         <div>
@@ -459,15 +484,7 @@ try {
                                                     <?php endif; ?>
                                                 </small>
                                             <?php endif; ?>
-
-
                                         </div>
-                                    </td>
-                                    <td>
-                                        <small class="text-muted">
-                                            <?php echo htmlspecialchars($expense['created_by_name'] ?: '-'); ?>
-                                            <br><?php echo date('M j, Y', strtotime($expense['created_at'])); ?>
-                                        </small>
                                     </td>
                                     <td>
                                         <a href="expenses/view.php?id=<?php echo $expense['id']; ?>"
@@ -479,7 +496,7 @@ try {
                                 <?php endforeach; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="8" class="text-center text-muted py-4">
+                                    <td colspan="9" class="text-center text-muted py-4">
                                         <i class="fas fa-inbox fa-2x mb-2 d-block"></i>
                                         No recent expenses found
                                     </td>
