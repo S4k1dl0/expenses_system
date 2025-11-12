@@ -131,7 +131,7 @@ $top_customers = $stmt->fetchAll();
 
 // Get recent expenses
 $recent_query = "
-    SELECT 
+    SELECT
         e.exno,
         e.job_open_date,
         COALESCE(i.name, 'Unknown Item') as item_name,
@@ -139,11 +139,21 @@ $recent_query = "
         e.total_amount,
         e.status,
         u.full_name as created_by_name,
-        e.created_at
+        e.created_at,
+        e.batch_verification_id,
+        e.batch_review_id,
+        vb.user_id as verification_batch_created_by,
+        rb.user_id as review_batch_created_by,
+        vu.full_name as verification_batch_user,
+        ru.full_name as review_batch_user
     FROM expenses e
     LEFT JOIN users u ON e.created_by = u.id
     LEFT JOIN items i ON e.item_id = i.id
     LEFT JOIN customers c ON e.customer_id = c.id
+    LEFT JOIN batch_operations vb ON e.batch_verification_id = vb.batch_id AND vb.operation_type = 'verification'
+    LEFT JOIN batch_operations rb ON e.batch_review_id = rb.batch_id AND rb.operation_type = 'review'
+    LEFT JOIN users vu ON vb.user_id = vu.id
+    LEFT JOIN users ru ON rb.user_id = ru.id
     $where_clause
     ORDER BY e.created_at DESC
     LIMIT 20
@@ -483,7 +493,7 @@ if ($user['role'] === 'administrator') {
                                                 <th>Item</th>
                                                 <th>Customer</th>
                                                 <th class="text-end">Amount</th>
-                                                <th>Status</th>
+                                                <th>Status & Batches</th>
                                                 <th>Created By</th>
                                                 <th>Created At</th>
                                             </tr>
@@ -500,7 +510,31 @@ if ($user['role'] === 'administrator') {
                                                 <td><?php echo htmlspecialchars($expense['item_name']); ?></td>
                                                 <td><?php echo htmlspecialchars($expense['customer_name']); ?></td>
                                                 <td class="text-end">฿<?php echo number_format($expense['total_amount'], 2); ?></td>
-                                                <td><?php echo getStatusBadge($expense['status']); ?></td>
+                                                <td>
+                                                    <div>
+                                                        <?php echo getStatusBadge($expense['status']); ?>
+
+                                                        <?php if (!empty($expense['batch_verification_id'])): ?>
+                                                            <br><small class="text-info">
+                                                                <i class="fas fa-check-circle me-1"></i>
+                                                                Verification Batch: #<?php echo $expense['batch_verification_id']; ?>
+                                                                <?php if (!empty($expense['verification_batch_user'])): ?>
+                                                                    <br><span class="text-muted">by <?php echo htmlspecialchars($expense['verification_batch_user']); ?></span>
+                                                                <?php endif; ?>
+                                                            </small>
+                                                        <?php endif; ?>
+
+                                                        <?php if (!empty($expense['batch_review_id'])): ?>
+                                                            <br><small class="text-success">
+                                                                <i class="fas fa-star me-1"></i>
+                                                                Review Batch: #<?php echo $expense['batch_review_id']; ?>
+                                                                <?php if (!empty($expense['review_batch_user'])): ?>
+                                                                    <br><span class="text-muted">by <?php echo htmlspecialchars($expense['review_batch_user']); ?></span>
+                                                                <?php endif; ?>
+                                                            </small>
+                                                        <?php endif; ?>
+                                                    </div>
+                                                </td>
                                                 <td><?php echo htmlspecialchars($expense['created_by_name']); ?></td>
                                                 <td><?php echo date('M j, Y g:i A', strtotime($expense['created_at'])); ?></td>
                                             </tr>

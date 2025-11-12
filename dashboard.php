@@ -163,9 +163,25 @@ if ($user_role === 'verification' || $user_role === 'reviewer') {
 
 // Recent Expenses (Role-based filtering)
 $recent_expenses_query = "
-    SELECT e.*, u.full_name as created_by_name
+    SELECT
+        e.*,
+        u.full_name as created_by_name,
+        i.name as item_name,
+        d.name as driver_name,
+        e.batch_verification_id,
+        e.batch_review_id,
+        vb.user_id as verification_batch_created_by,
+        rb.user_id as review_batch_created_by,
+        vu.full_name as verification_batch_user,
+        ru.full_name as review_batch_user
     FROM expenses e
-    LEFT JOIN users u ON e.created_by = u.id";
+    LEFT JOIN users u ON e.created_by = u.id
+    LEFT JOIN items i ON e.item_id = i.id
+    LEFT JOIN drivers d ON e.driver_id = d.id
+    LEFT JOIN batch_operations vb ON e.batch_verification_id = vb.batch_id AND vb.operation_type = 'verification'
+    LEFT JOIN batch_operations rb ON e.batch_review_id = rb.batch_id AND rb.operation_type = 'review'
+    LEFT JOIN users vu ON vb.user_id = vu.id
+    LEFT JOIN users ru ON rb.user_id = ru.id";
 
 $recent_expenses_params = [];
 
@@ -400,7 +416,7 @@ try {
                                 <th>Transfer Amount</th>
                                 <th>Receipt Numbers</th>
                                 <th>Withdrawal Date</th>
-                                <th>Status</th>
+                                <th>Status & Batches</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
@@ -410,16 +426,53 @@ try {
                                 <tr>
                                     <td>
                                         <strong><?php echo htmlspecialchars($expense['exno']); ?></strong>
+                                        <?php if (!empty($expense['bookingno'])): ?>
+                                            <br><small class="text-muted">Booking: <?php echo htmlspecialchars($expense['bookingno']); ?></small>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php echo formatDate($expense['job_open_date']); ?>
+                                    </td>
+                                    <td>
+                                        <?php echo htmlspecialchars($expense['item_name'] ?: '-'); ?>
+                                    </td>
+                                    <td>
+                                        <?php echo htmlspecialchars($expense['driver_name'] ?: '-'); ?>
                                     </td>
                                     <td>
                                         <span class="text-success">
-                                            ฿<?php echo number_format($expense['total_amount'], 2); ?>
+                                            ฿<?php echo number_format($expense['transfer_amount'], 2); ?>
                                         </span>
                                     </td>
-                                    <td><?php echo getStatusBadge($expense['status']); ?></td>
+                                    <td>
+                                        <div>
+                                            <?php echo getStatusBadge($expense['status']); ?>
+
+                                            <?php if (!empty($expense['batch_verification_id'])): ?>
+                                                <br><small class="text-info">
+                                                    <i class="fas fa-check-circle me-1"></i>
+                                                    Verification Batch: #<?php echo $expense['batch_verification_id']; ?>
+                                                    <?php if (!empty($expense['verification_batch_user'])): ?>
+                                                        <br><span class="text-muted">by <?php echo htmlspecialchars($expense['verification_batch_user']); ?></span>
+                                                    <?php endif; ?>
+                                                </small>
+                                            <?php endif; ?>
+
+                                            <?php if (!empty($expense['batch_review_id'])): ?>
+                                                <br><small class="text-success">
+                                                    <i class="fas fa-star me-1"></i>
+                                                    Review Batch: #<?php echo $expense['batch_review_id']; ?>
+                                                    <?php if (!empty($expense['review_batch_user'])): ?>
+                                                        <br><span class="text-muted">by <?php echo htmlspecialchars($expense['review_batch_user']); ?></span>
+                                                    <?php endif; ?>
+                                                </small>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
                                     <td>
                                         <small class="text-muted">
-                                            <?php echo date('M j, Y', strtotime($expense['created_at'])); ?>
+                                            <?php echo htmlspecialchars($expense['created_by_name'] ?: '-'); ?>
+                                            <br><?php echo date('M j, Y', strtotime($expense['created_at'])); ?>
                                         </small>
                                     </td>
                                     <td>
@@ -432,7 +485,7 @@ try {
                                 <?php endforeach; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="5" class="text-center text-muted py-4">
+                                    <td colspan="8" class="text-center text-muted py-4">
                                         <i class="fas fa-inbox fa-2x mb-2 d-block"></i>
                                         No recent expenses found
                                     </td>
