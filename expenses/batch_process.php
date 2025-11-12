@@ -18,23 +18,30 @@ $username = $_SESSION['username'];
 $batch_id = $_GET['batch_id'] ?? '';
 $batch_type = $_GET['type'] ?? '';
 
-
+// Debug logging
+error_log("batch_process.php - batch_id: " . $batch_id . ", batch_type: " . $batch_type . ", user_role: " . $user_role);
 
 if (empty($batch_id) || !in_array($batch_type, ['verification', 'review'])) {
-    $_SESSION['error'] = "Invalid batch parameters";
+    $_SESSION['error'] = "Invalid batch parameters - batch_id: " . $batch_id . ", batch_type: " . $batch_type;
+    error_log("batch_process.php - Invalid parameters: batch_id=" . $batch_id . ", batch_type=" . $batch_type);
     header('Location: ../dashboard.php');
     exit();
 }
 
-// Check user permissions
-if ($batch_type === 'verification' && !in_array($user_role, ['verification', 'administrator'])) {
-    $_SESSION['error'] = "You don't have permission to access verification batches";
-    header('Location: ../dashboard.php');
-    exit();
+// Check user permissions - Allow users to view their own batches
+$has_permission = false;
+
+if ($user_role === 'administrator') {
+    $has_permission = true;
+} elseif ($batch_type === 'verification' && in_array($user_role, ['verification', 'data_entry'])) {
+    $has_permission = true;
+} elseif ($batch_type === 'review' && in_array($user_role, ['reviewer', 'data_entry'])) {
+    $has_permission = true;
 }
 
-if ($batch_type === 'review' && !in_array($user_role, ['reviewer', 'administrator'])) {
-    $_SESSION['error'] = "You don't have permission to access review batches";
+if (!$has_permission) {
+    $_SESSION['error'] = "You don't have permission to access this batch type - user_role: " . $user_role . ", batch_type: " . $batch_type;
+    error_log("batch_process.php - Permission denied: user_role=" . $user_role . ", batch_type=" . $batch_type);
     header('Location: ../dashboard.php');
     exit();
 }
@@ -50,8 +57,23 @@ try {
         throw new Exception('Batch not found');
     }
 
-    // Check if user owns this batch (unless admin)
-    if ($user_role !== 'administrator' && $batch_info['user_id'] != $user_id) {
+    // Check if user can access this batch
+    $can_access_batch = false;
+
+    if ($user_role === 'administrator') {
+        $can_access_batch = true;
+    } elseif ($batch_info['user_id'] == $user_id) {
+        // User owns this batch
+        $can_access_batch = true;
+    } elseif ($batch_type === 'verification' && in_array($user_role, ['verification'])) {
+        // Verification users can view verification batches
+        $can_access_batch = true;
+    } elseif ($batch_type === 'review' && in_array($user_role, ['reviewer'])) {
+        // Review users can view review batches
+        $can_access_batch = true;
+    }
+
+    if (!$can_access_batch) {
         throw new Exception('Access denied to this batch');
     }
 
