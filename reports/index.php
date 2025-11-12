@@ -20,6 +20,8 @@ $date_to = $_GET['date_to'] ?? date('Y-m-d'); // Today
 $status_filter = $_GET['status'] ?? '';
 $user_filter = $_GET['user'] ?? '';
 $export = $_GET['export'] ?? '';
+$page = max(1, (int)($_GET['page'] ?? 1));
+$per_page = 50;
 
 // Build query based on user role and filters
 $where_conditions = [];
@@ -64,21 +66,47 @@ if (!empty($user_filter) && $user_role !== 'data_entry') {
 
 $where_clause = !empty($where_conditions) ? 'WHERE ' . implode(' AND ', $where_conditions) : '';
 
-// Get expenses data
-$stmt = $db->prepare("
-    SELECT 
-        e.*,
-        i.name as item_name,
-        c.name as customer_name,
-        d.name as driver_name,
-        u.full_name as created_by_name
+// Get total count for pagination
+$count_stmt = $db->prepare("
+    SELECT COUNT(*) as total
     FROM expenses e
     LEFT JOIN items i ON e.item_id = i.id
     LEFT JOIN customers c ON e.customer_id = c.id
     LEFT JOIN drivers d ON e.driver_id = d.id
     LEFT JOIN users u ON e.created_by = u.id
     $where_clause
+");
+$count_stmt->execute($params);
+$total_records = $count_stmt->fetch()['total'];
+
+$pagination = paginate($total_records, $per_page, $page);
+
+// Get expenses data
+$stmt = $db->prepare("
+    SELECT
+        e.*,
+        i.name as item_name,
+        c.name as customer_name,
+        d.name as driver_name,
+        u.full_name as created_by_name,
+        e.batch_verification_id,
+        e.batch_review_id,
+        vb.user_id as verification_batch_created_by,
+        rb.user_id as review_batch_created_by,
+        vu.full_name as verification_batch_user,
+        ru.full_name as review_batch_user
+    FROM expenses e
+    LEFT JOIN items i ON e.item_id = i.id
+    LEFT JOIN customers c ON e.customer_id = c.id
+    LEFT JOIN drivers d ON e.driver_id = d.id
+    LEFT JOIN users u ON e.created_by = u.id
+    LEFT JOIN batch_operations vb ON e.batch_verification_id = vb.batch_id AND vb.operation_type = 'verification'
+    LEFT JOIN batch_operations rb ON e.batch_review_id = rb.batch_id AND rb.operation_type = 'review'
+    LEFT JOIN users vu ON vb.user_id = vu.id
+    LEFT JOIN users ru ON rb.user_id = ru.id
+    $where_clause
     ORDER BY e.created_at ASC
+    LIMIT {$per_page} OFFSET {$pagination['offset']}
 ");
 
 $stmt->execute($params);
@@ -387,7 +415,11 @@ if ($user_role !== 'data_entry') {
 
                 <!-- Export Options -->
                 <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h5>Expenses List (<?php echo count($expenses); ?> records)</h5>
+                    <h5>Expenses List (<?php echo count($expenses); ?> records) <small>
+                            Showing <?php echo number_format($pagination['offset'] + 1); ?> -
+                            <?php echo number_format(min($pagination['offset'] + $per_page, $total_records)); ?>
+                            of <?php echo number_format($total_records); ?> expenses
+                        </small></h5>
                     <div>
                         <div class="btn-group me-2" role="group">
                             <a href="../api/export_csv.php?<?php echo http_build_query($_GET); ?>"
@@ -427,7 +459,7 @@ if ($user_role !== 'data_entry') {
                                         <th>Transfer Amount</th>
                                         <th>Receipt Numbers</th>
                                         <th>Withdrawal Date</th>
-                                        <th>Status</th>
+                                        <th>Status & Batches</th>
                                         <th>Created By</th>
                                         <th class="no-print">Actions</th>
                                     </tr>
@@ -523,7 +555,31 @@ if ($user_role !== 'data_entry') {
                                                         <span class="text-muted">-</span>
                                                     <?php endif; ?>
                                                 </td>
-                                                <td><?php echo getStatusBadge($expense['status']); ?></td>
+                                                <td>
+                                                    <div>
+                                                        <?php echo getStatusBadge($expense['status']); ?>
+
+                                                        <?php if (!empty($expense['batch_verification_id'])): ?>
+                                                            <br><small class="text-info">
+                                                                <i class="fas fa-check-circle me-1"></i>
+                                                                Verification Batch: #<?php echo $expense['batch_verification_id']; ?>
+                                                                <?php if (!empty($expense['verification_batch_user'])): ?>
+                                                                    <br><span class="text-muted">by <?php echo htmlspecialchars($expense['verification_batch_user']); ?></span>
+                                                                <?php endif; ?>
+                                                            </small>
+                                                        <?php endif; ?>
+
+                                                        <?php if (!empty($expense['batch_review_id'])): ?>
+                                                            <br><small class="text-success">
+                                                                <i class="fas fa-star me-1"></i>
+                                                                Review Batch: #<?php echo $expense['batch_review_id']; ?>
+                                                                <?php if (!empty($expense['review_batch_user'])): ?>
+                                                                    <br><span class="text-muted">by <?php echo htmlspecialchars($expense['review_batch_user']); ?></span>
+                                                                <?php endif; ?>
+                                                            </small>
+                                                        <?php endif; ?>
+                                                    </div>
+                                                </td>
                                                 <td><?php echo htmlspecialchars($expense['created_by_name']); ?></td>
                                                 <td class="no-print">
                                                     <div class="btn-group btn-group-sm">
@@ -547,6 +603,45 @@ if ($user_role !== 'data_entry') {
                         </div>
                     </div>
                 </div>
+
+                <!-- Pagination -->
+                <?php if ($pagination['total_pages'] > 1): ?>
+                    <nav aria-label="Reports pagination" class="mt-4">
+                        <ul class="pagination justify-content-center">
+                            <?php if ($pagination['has_previous']): ?>
+                                <li class="page-item">
+                                    <a class="page-link" href="?<?php echo http_build_query(array_merge($_GET, ['page' => $pagination['current_page'] - 1])); ?>">
+                                        <i class="fas fa-chevron-left"></i>
+                                    </a>
+                                </li>
+                            <?php endif; ?>
+
+                            <?php
+                            // Calculate page range to display
+                            $start_page = max(1, $pagination['current_page'] - 2);
+                            $end_page = min($pagination['total_pages'], $pagination['current_page'] + 2);
+
+                            for ($i = $start_page; $i <= $end_page; $i++):
+                            ?>
+                                <li class="page-item <?php echo $i === $pagination['current_page'] ? 'active' : ''; ?>">
+                                    <a class="page-link" href="?<?php echo http_build_query(array_merge($_GET, ['page' => $i])); ?>">
+                                        <?php echo $i; ?>
+                                    </a>
+                                </li>
+                            <?php endfor; ?>
+
+                            <?php if ($pagination['has_next']): ?>
+                                <li class="page-item">
+                                    <a class="page-link" href="?<?php echo http_build_query(array_merge($_GET, ['page' => $pagination['current_page'] + 1])); ?>">
+                                        <i class="fas fa-chevron-right"></i>
+                                    </a>
+                                </li>
+                            <?php endif; ?>
+                        </ul>
+                    </nav>
+
+                    
+                <?php endif; ?>
             </div>
         </div>
     </div>
