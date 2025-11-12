@@ -82,20 +82,24 @@ $stmt = $db->prepare("
         c.name as customer_name,
         d.name as driver_name,
         u.full_name as created_by_name,
-        e.batch_verification_id,
-        e.batch_review_id,
+        vbi.batch_id as verification_batch_id,
+        rbi.batch_id as review_batch_id,
         vb.user_id as verification_batch_created_by,
         rb.user_id as review_batch_created_by,
         vu.full_name as verification_batch_user,
-        ru.full_name as review_batch_user
+        ru.full_name as review_batch_user,
+        vb.status as verification_batch_status,
+        rb.status as review_batch_status
     FROM expenses e
     LEFT JOIN items i ON e.item_id = i.id
     LEFT JOIN customers c ON e.customer_id = c.id
     LEFT JOIN drivers d ON e.driver_id = d.id
     LEFT JOIN users u ON e.created_by = u.id
-    LEFT JOIN batch_operations vb ON e.batch_verification_id = vb.batch_id AND vb.operation_type = 'verification'
-    LEFT JOIN batch_operations rb ON e.batch_review_id = rb.batch_id AND rb.operation_type = 'review'
+    LEFT JOIN batch_items vbi ON e.id = vbi.expense_id
+    LEFT JOIN batch_operations vb ON vbi.batch_id = vb.batch_id AND vb.operation_type = 'verification'
     LEFT JOIN users vu ON vb.user_id = vu.id
+    LEFT JOIN batch_items rbi ON e.id = rbi.expense_id
+    LEFT JOIN batch_operations rb ON rbi.batch_id = rb.batch_id AND rb.operation_type = 'review'
     LEFT JOIN users ru ON rb.user_id = ru.id
     $where_clause
     ORDER BY e.created_at ASC
@@ -371,22 +375,32 @@ $expenses = $stmt->fetchAll();
                                                     <div>
                                                         <?php echo getStatusBadge($expense['status']); ?>
 
-                                                        <?php if (!empty($expense['batch_verification_id'])): ?>
+                                                        <?php if (!empty($expense['verification_batch_id'])): ?>
                                                             <br><small class="text-info">
                                                                 <i class="fas fa-check-circle me-1"></i>
-                                                                Verification Batch: #<?php echo $expense['batch_verification_id']; ?>
+                                                                Verification Batch: #<?php echo $expense['verification_batch_id']; ?>
                                                                 <?php if (!empty($expense['verification_batch_user'])): ?>
                                                                     <br><span class="text-muted">by <?php echo htmlspecialchars($expense['verification_batch_user']); ?></span>
+                                                                <?php endif; ?>
+                                                                <?php if (!empty($expense['verification_batch_status'])): ?>
+                                                                    <br><span class="badge badge-sm bg-<?php echo $expense['verification_batch_status'] === 'completed' ? 'success' : ($expense['verification_batch_status'] === 'pending' ? 'warning' : 'secondary'); ?>">
+                                                                        <?php echo ucfirst($expense['verification_batch_status']); ?>
+                                                                    </span>
                                                                 <?php endif; ?>
                                                             </small>
                                                         <?php endif; ?>
 
-                                                        <?php if (!empty($expense['batch_review_id'])): ?>
+                                                        <?php if (!empty($expense['review_batch_id'])): ?>
                                                             <br><small class="text-success">
                                                                 <i class="fas fa-star me-1"></i>
-                                                                Review Batch: #<?php echo $expense['batch_review_id']; ?>
+                                                                Review Batch: #<?php echo $expense['review_batch_id']; ?>
                                                                 <?php if (!empty($expense['review_batch_user'])): ?>
                                                                     <br><span class="text-muted">by <?php echo htmlspecialchars($expense['review_batch_user']); ?></span>
+                                                                <?php endif; ?>
+                                                                <?php if (!empty($expense['review_batch_status'])): ?>
+                                                                    <br><span class="badge badge-sm bg-<?php echo $expense['review_batch_status'] === 'completed' ? 'success' : ($expense['review_batch_status'] === 'pending' ? 'warning' : 'secondary'); ?>">
+                                                                        <?php echo ucfirst($expense['review_batch_status']); ?>
+                                                                    </span>
                                                                 <?php endif; ?>
                                                             </small>
                                                         <?php endif; ?>
