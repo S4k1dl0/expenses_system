@@ -1,13 +1,23 @@
 // Dashboard JavaScript
 $(document).ready(function() {
     loadDashboardStats();
-    loadRecentExpenses();
-    
-    // Refresh data every 30 seconds
-    setInterval(function() {
-        loadDashboardStats();
+
+    // Only load recent expenses via AJAX if table is empty (no static content)
+    const tbody = $('#recent-expenses-table tbody');
+    if (tbody.children().length === 0 || tbody.find('td[colspan]').length > 0) {
         loadRecentExpenses();
-    }, 30000);
+
+        // Refresh data every 30 seconds only if using AJAX
+        setInterval(function() {
+            loadDashboardStats();
+            loadRecentExpenses();
+        }, 30000);
+    } else {
+        // Only refresh stats if using static content
+        setInterval(function() {
+            loadDashboardStats();
+        }, 30000);
+    }
 });
 
 function loadDashboardStats() {
