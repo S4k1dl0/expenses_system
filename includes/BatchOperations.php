@@ -144,17 +144,16 @@ class BatchOperations {
             ");
             $stmt->execute([$batch_id, $operation_type, $user_id, $total_amount, $item_count, $notes]);
 
-            // Log batch creation
-            $stmt = $this->db->prepare("CALL LogBatchOperation(?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([
-                $batch_id,
-                'CREATE',
-                null,
+            // Log batch creation activity
+            $this->logIndividualExpenseActivity(
                 $user_id,
-                json_encode(['operation_type' => $operation_type, 'item_count' => $item_count, 'total_amount' => $total_amount]),
+                'CREATE_BATCH',
+                'batch_operations',
+                $batch_id,
                 null,
-                null
-            ]);
+                ['operation_type' => $operation_type, 'item_count' => $item_count, 'total_amount' => $total_amount],
+                "Created {$operation_type} batch {$batch_id} with {$item_count} items"
+            );
 
             // เพิ่ม Batch Items
             $stmt = $this->db->prepare("
@@ -304,17 +303,16 @@ class BatchOperations {
             $final_status = ($error_count === 0) ? 'completed' : 'failed';
             $this->updateBatchStatus($batch_id, $final_status, true, $transfer_number);
 
-            // Log batch completion
-            $stmt = $this->db->prepare("CALL LogBatchOperation(?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([
-                $batch_id,
-                $final_status === 'completed' ? 'COMPLETE' : 'ERROR',
-                null,
+            // Log batch completion activity
+            $this->logIndividualExpenseActivity(
                 $user_id,
-                json_encode(['final_status' => $final_status, 'success_count' => $success_count, 'error_count' => $error_count]),
+                $final_status === 'completed' ? 'COMPLETE_BATCH' : 'ERROR_BATCH',
+                'batch_operations',
+                $batch_id,
                 null,
-                null
-            ]);
+                ['final_status' => $final_status, 'success_count' => $success_count, 'error_count' => $error_count],
+                "Batch {$batch_id} " . ($final_status === 'completed' ? 'completed successfully' : 'completed with errors') . " - Success: {$success_count}, Errors: {$error_count}"
+            );
 
             $this->db->commit();
 
@@ -874,17 +872,16 @@ class BatchOperations {
             $final_status = ($error_count === 0) ? 'completed' : 'completed_with_errors';
             $this->updateBatchStatus($batch_id, $final_status, true);
 
-            // Log batch completion
-            $stmt = $this->db->prepare("CALL LogBatchOperation(?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([
-                $batch_id,
-                $final_status === 'completed' ? 'COMPLETE' : 'ERROR',
-                null,
+            // Log batch completion activity
+            $this->logIndividualExpenseActivity(
                 $user_id,
-                json_encode(['final_status' => $final_status, 'success_count' => $success_count, 'error_count' => $error_count, 'files_count' => count($uploaded_files)]),
+                $final_status === 'completed' ? 'COMPLETE_BATCH' : 'ERROR_BATCH',
+                'batch_operations',
+                $batch_id,
                 null,
-                null
-            ]);
+                ['final_status' => $final_status, 'success_count' => $success_count, 'error_count' => $error_count, 'files_count' => count($uploaded_files)],
+                "Review batch {$batch_id} " . ($final_status === 'completed' ? 'completed successfully' : 'completed with errors') . " - Success: {$success_count}, Errors: {$error_count}, Files: " . count($uploaded_files)
+            );
 
             // บันทึกข้อมูลไฟล์ที่อัปโหลด
             foreach ($uploaded_files as $file_data) {

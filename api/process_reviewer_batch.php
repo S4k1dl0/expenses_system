@@ -95,18 +95,21 @@ try {
                     $_SERVER['HTTP_USER_AGENT']
                 );
                 
-                // Log batch operation
+                // Log batch operation activity
                 $stmt = $db->prepare("
-                    CALL LogBatchOperation(?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO activity_logs (user_id, action_type, table_name, record_id, old_values, new_values, description, ip_address, user_agent)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
                 $stmt->execute([
-                    $batch_id,
-                    'COMPLETE',
-                    $item['id'],
                     $user_id,
+                    'BATCH_APPROVE',
+                    'expenses',
+                    $item['id'],
+                    json_encode(['batch_id' => $batch_id]),
                     json_encode(['action' => 'approve', 'status_change' => $new_status]),
-                    null,
-                    null
+                    "Approved expense #{$item['id']} in batch {$batch_id}",
+                    $_SERVER['REMOTE_ADDR'] ?? null,
+                    $_SERVER['HTTP_USER_AGENT'] ?? null
                 ]);
             }
             
@@ -153,18 +156,21 @@ try {
                     $_SERVER['HTTP_USER_AGENT']
                 );
                 
-                // Log batch operation
+                // Log batch operation activity
                 $stmt = $db->prepare("
-                    CALL LogBatchOperation(?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO activity_logs (user_id, action_type, table_name, record_id, old_values, new_values, description, ip_address, user_agent)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
                 $stmt->execute([
-                    $batch_id,
-                    'ERROR',
-                    $item['id'],
                     $user_id,
+                    'BATCH_REJECT',
+                    'expenses',
+                    $item['id'],
+                    json_encode(['batch_id' => $batch_id]),
                     json_encode(['action' => 'reject', 'reason' => $reason, 'status_change' => $new_status]),
-                    null,
-                    null
+                    "Rejected expense #{$item['id']} in batch {$batch_id}: {$reason}",
+                    $_SERVER['REMOTE_ADDR'] ?? null,
+                    $_SERVER['HTTP_USER_AGENT'] ?? null
                 ]);
             }
             

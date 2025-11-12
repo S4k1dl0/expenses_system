@@ -169,18 +169,21 @@ try {
             ");
             $stmt->execute([$new_status, $user_id, $batch_id, $item['id']]);
             
-            // Log batch operation
+            // Log batch operation activity
             $stmt = $db->prepare("
-                CALL LogBatchOperation(?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO activity_logs (user_id, action_type, table_name, record_id, old_values, new_values, description, ip_address, user_agent)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
             $stmt->execute([
-                $batch_id,
-                'PROCESS',
-                $item['id'],
                 $user_id,
+                'BATCH_PROCESS',
+                'expenses',
+                $item['id'],
+                json_encode(['batch_id' => $batch_id]),
                 json_encode(['status_change' => $new_status, 'files_count' => count($uploaded_files)]),
-                null,
-                null
+                "Processed expense #{$item['id']} in batch {$batch_id} with " . count($uploaded_files) . " files",
+                $_SERVER['REMOTE_ADDR'] ?? null,
+                $_SERVER['HTTP_USER_AGENT'] ?? null
             ]);
         }
         
