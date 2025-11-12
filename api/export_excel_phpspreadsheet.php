@@ -79,9 +79,9 @@ if (!empty($where_conditions)) {
     $where_clause = 'WHERE ' . implode(' AND ', $where_conditions);
 }
 
-// SQL Query
+// SQL Query with batch information from batch tables
 $query = "
-    SELECT 
+    SELECT
         e.id,
         e.exno,
         e.job_open_date,
@@ -101,21 +101,40 @@ $query = "
         e.total_amount,
         e.status,
         e.additional_details,
-        
-        -- Verification fields
+
+        -- Verification fields (legacy from expenses table)
         e.verification_amount,
         e.verification_transfer_no,
         e.verification_date,
         e.verification_by,
         e.batch_verification_id,
-        
-        -- Review fields
+
+        -- Review fields (legacy from expenses table)
         e.reviewer_amount,
         e.reviewer_transfer_no,
         e.reviewer_date,
         e.reviewer_by,
         e.batch_review_id,
-        
+
+        -- Batch information from batch tables (current)
+        vbi.batch_id as verification_batch_id,
+        vb.status as verification_batch_status,
+        vb.transfer_number as verification_batch_transfer_number,
+        vb.total_amount as verification_batch_total_amount,
+        vb.item_count as verification_batch_item_count,
+        vb.created_at as verification_batch_created_at,
+        vb.completed_at as verification_batch_completed_at,
+        vu.full_name as verification_batch_user,
+
+        rbi.batch_id as review_batch_id,
+        rb.status as review_batch_status,
+        rb.transfer_number as review_batch_transfer_number,
+        rb.total_amount as review_batch_total_amount,
+        rb.item_count as review_batch_item_count,
+        rb.created_at as review_batch_created_at,
+        rb.completed_at as review_batch_completed_at,
+        ru.full_name as review_batch_user,
+
         -- Rejection/Return fields
         e.rejection_reason,
         e.rejection_date,
@@ -123,12 +142,12 @@ $query = "
         e.return_reason,
         e.return_date,
         e.returned_by,
-        
+
         -- System fields
         u.full_name as created_by_name,
         e.created_at,
         e.updated_at,
-        
+
         -- Receipt aggregation
         GROUP_CONCAT(
             CONCAT(rn.receipt_number, ' (', COALESCE(rn.amount, 0), ')')
@@ -136,13 +155,23 @@ $query = "
             SEPARATOR ', '
         ) as receipt_numbers,
         COALESCE(SUM(rn.amount), 0) as receipt_total
-        
+
     FROM expenses e
     LEFT JOIN items i ON e.item_id = i.id
     LEFT JOIN customers c ON e.customer_id = c.id
     LEFT JOIN drivers d ON e.driver_id = d.id
     LEFT JOIN users u ON e.created_by = u.id
     LEFT JOIN receipt_numbers rn ON e.id = rn.expense_id
+
+    -- Batch information JOINs
+    LEFT JOIN batch_items vbi ON e.id = vbi.expense_id
+    LEFT JOIN batch_operations vb ON vbi.batch_id = vb.batch_id AND vb.operation_type = 'verification'
+    LEFT JOIN users vu ON vb.user_id = vu.id
+
+    LEFT JOIN batch_items rbi ON e.id = rbi.expense_id
+    LEFT JOIN batch_operations rb ON rbi.batch_id = rb.batch_id AND rb.operation_type = 'review'
+    LEFT JOIN users ru ON rb.user_id = ru.id
+
     $where_clause
     GROUP BY e.id
     ORDER BY e.created_at ASC
@@ -204,6 +233,26 @@ $headers = [
     'วันที่ (อนุมัติ)',
     'อนุมัติโดย',
     'รหัสชุดอนุมัติ',
+
+    // Batch information from batch tables
+    'Verification Batch ID',
+    'Verification Batch Status',
+    'Verification Batch Transfer Number',
+    'Verification Batch Total Amount',
+    'Verification Batch Item Count',
+    'Verification Batch Created Date',
+    'Verification Batch Completed Date',
+    'Verification Batch User',
+
+    'Review Batch ID',
+    'Review Batch Status',
+    'Review Batch Transfer Number',
+    'Review Batch Total Amount',
+    'Review Batch Item Count',
+    'Review Batch Created Date',
+    'Review Batch Completed Date',
+    'Review Batch User',
+
     'เหตุผลปฏิเสธ',
     'วันที่ปฏิเสธ',
     'ปฏิเสธโดย',
@@ -405,6 +454,25 @@ foreach ($expenses as $expense) {
         $expense['reviewer_date'] ?? '',
         $expense['reviewed_by_name'] ?? '',
         $expense['batch_review_id'] ?? '',
+
+        // Batch information from batch tables
+        $expense['verification_batch_id'] ?? '',
+        $expense['verification_batch_status'] ?? '',
+        $expense['verification_batch_transfer_number'] ?? '',
+        $expense['verification_batch_total_amount'] ? number_format($expense['verification_batch_total_amount'], 2) : '',
+        $expense['verification_batch_item_count'] ?? '',
+        $expense['verification_batch_created_at'] ?? '',
+        $expense['verification_batch_completed_at'] ?? '',
+        $expense['verification_batch_user'] ?? '',
+
+        $expense['review_batch_id'] ?? '',
+        $expense['review_batch_status'] ?? '',
+        $expense['review_batch_transfer_number'] ?? '',
+        $expense['review_batch_total_amount'] ? number_format($expense['review_batch_total_amount'], 2) : '',
+        $expense['review_batch_item_count'] ?? '',
+        $expense['review_batch_created_at'] ?? '',
+        $expense['review_batch_completed_at'] ?? '',
+        $expense['review_batch_user'] ?? '',
 
         // Rejection/Return fields
         $expense['rejection_reason'] ?? '',
