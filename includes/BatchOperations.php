@@ -569,14 +569,14 @@ class BatchOperations {
                    c.name as customer_name,
                    i.name as item_name, i.description as item_description,
                    GROUP_CONCAT(DISTINCT bfu.file_path) as batch_files,
-                   GROUP_CONCAT(DISTINCT bfu.file_type) as batch_file_types,
+                   GROUP_CONCAT(DISTINCT bfu.mime_type) as batch_file_types,
                    GROUP_CONCAT(DISTINCT bfu.original_filename) as batch_file_names
             FROM batch_items bi
             JOIN expenses e ON bi.expense_id = e.id
             LEFT JOIN items i ON e.item_id = i.id
             LEFT JOIN drivers d ON e.driver_id = d.id
             LEFT JOIN customers c ON e.customer_id = c.id
-            LEFT JOIN batch_file_uploads bfu ON bfu.batch_id = bi.batch_id AND bfu.expense_id = e.id
+            LEFT JOIN batch_file_uploads bfu ON bfu.batch_id = bi.batch_id
             WHERE bi.batch_id = ?
             GROUP BY bi.id, e.id
             ORDER BY bi.id

@@ -53,8 +53,11 @@ try {
     $batchOps = new BatchOperations($db);
 
     $batch_info = $batchOps->getBatchInfo($batch_id);
+    error_log("batch_process.php - getBatchInfo result: " . print_r($batch_info, true));
+
     if (!$batch_info) {
-        throw new Exception('Batch not found');
+        error_log("batch_process.php - Batch not found: " . $batch_id);
+        throw new Exception('Batch not found: ' . $batch_id);
     }
 
     // Check if user can access this batch
@@ -89,6 +92,8 @@ try {
     $batch_items = $batchOps->getBatchItems($batch_id);
 
 } catch (Exception $e) {
+    error_log("batch_process.php - Exception: " . $e->getMessage());
+    error_log("batch_process.php - Exception trace: " . $e->getTraceAsString());
     $_SESSION['error'] = $e->getMessage();
     header('Location: ../dashboard.php');
     exit();
@@ -460,27 +465,24 @@ try {
                                             <?php if (!empty($item['batch_files_array'])): ?>
                                                 <?php foreach ($item['batch_files_array'] as $index => $file_path): ?>
                                                     <?php
-                                                    $file_type = $item['batch_file_types_array'][$index] ?? 'unknown';
+                                                    $mime_type = $item['batch_file_types_array'][$index] ?? 'unknown';
                                                     $file_name = $item['batch_file_names_array'][$index] ?? 'File';
                                                     $icon_class = '';
                                                     $btn_class = 'btn-outline-info';
 
-                                                    switch ($file_type) {
-                                                        case 'verification_slip':
-                                                            $icon_class = 'fas fa-check-double';
-                                                            $btn_class = 'btn-outline-primary';
-                                                            break;
-                                                        case 'review_slip':
-                                                            $icon_class = 'fas fa-clipboard-check';
-                                                            $btn_class = 'btn-outline-warning';
-                                                            break;
-                                                        case 'additional_document':
-                                                            $icon_class = 'fas fa-file-alt';
-                                                            $btn_class = 'btn-outline-secondary';
-                                                            break;
-                                                        default:
-                                                            $icon_class = 'fas fa-file';
-                                                            break;
+                                                    // Determine file type from mime type or filename
+                                                    if (strpos($mime_type, 'image/') === 0) {
+                                                        $icon_class = 'fas fa-image';
+                                                        $btn_class = 'btn-outline-success';
+                                                    } elseif (strpos($file_name, 'verification') !== false) {
+                                                        $icon_class = 'fas fa-check-double';
+                                                        $btn_class = 'btn-outline-primary';
+                                                    } elseif (strpos($file_name, 'review') !== false) {
+                                                        $icon_class = 'fas fa-clipboard-check';
+                                                        $btn_class = 'btn-outline-warning';
+                                                    } else {
+                                                        $icon_class = 'fas fa-file';
+                                                        $btn_class = 'btn-outline-info';
                                                     }
                                                     ?>
                                                     <button type="button" class="btn <?php echo $btn_class; ?> btn-sm"
