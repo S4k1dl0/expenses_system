@@ -435,9 +435,42 @@ try {
                                             </button>
                                             <?php endif; ?>
 
-                                            <?php if (empty($item['transfer_slip_image']) && empty($item['verification_slip_image']) && empty($item['reviewer_slip_image'])): ?>
+                                            <?php if (!empty($item['batch_files_array'])): ?>
+                                                <?php foreach ($item['batch_files_array'] as $index => $file_path): ?>
+                                                    <?php
+                                                    $file_type = $item['batch_file_types_array'][$index] ?? 'unknown';
+                                                    $file_name = $item['batch_file_names_array'][$index] ?? 'File';
+                                                    $icon_class = '';
+                                                    $btn_class = 'btn-outline-info';
+
+                                                    switch ($file_type) {
+                                                        case 'verification_slip':
+                                                            $icon_class = 'fas fa-check-double';
+                                                            $btn_class = 'btn-outline-primary';
+                                                            break;
+                                                        case 'review_slip':
+                                                            $icon_class = 'fas fa-clipboard-check';
+                                                            $btn_class = 'btn-outline-warning';
+                                                            break;
+                                                        case 'additional_document':
+                                                            $icon_class = 'fas fa-file-alt';
+                                                            $btn_class = 'btn-outline-secondary';
+                                                            break;
+                                                        default:
+                                                            $icon_class = 'fas fa-file';
+                                                            break;
+                                                    }
+                                                    ?>
+                                                    <button type="button" class="btn <?php echo $btn_class; ?> btn-sm"
+                                                            onclick="viewTransferSlip('<?php echo htmlspecialchars($file_path); ?>', '<?php echo htmlspecialchars($item['exno']); ?>', '<?php echo htmlspecialchars($file_name); ?>')">
+                                                        <i class="<?php echo $icon_class; ?> me-1"></i><?php echo htmlspecialchars($file_name); ?>
+                                                    </button>
+                                                <?php endforeach; ?>
+                                            <?php endif; ?>
+
+                                            <?php if (empty($item['transfer_slip_image']) && empty($item['verification_slip_image']) && empty($item['reviewer_slip_image']) && empty($item['batch_files_array'])): ?>
                                             <span class="text-muted">
-                                                <i class="fas fa-file-slash me-1"></i>No Slip
+                                                <i class="fas fa-file-slash me-1"></i>No Files
                                             </span>
                                             <?php endif; ?>
                                         </div>

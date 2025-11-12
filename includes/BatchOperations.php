@@ -155,15 +155,28 @@ class BatchOperations {
                 "Created {$operation_type} batch {$batch_id} with {$item_count} items"
             );
 
-            // เพิ่ม Batch Items
+            // เพิ่ม Batch Items และอัปเดต expenses table
             $stmt = $this->db->prepare("
                 INSERT INTO batch_items (batch_id, expense_id, individual_amount)
                 VALUES (?, ?, ?)
             ");
 
+            // อัปเดต batch_verification_id หรือ batch_review_id ใน expenses table
+            $batch_field = $operation_type === 'verification' ? 'batch_verification_id' : 'batch_review_id';
+            $update_stmt = $this->db->prepare("
+                UPDATE expenses
+                SET {$batch_field} = ?, status = 'pending'
+                WHERE id = ?
+            ");
+
             $success_count = 0;
             foreach ($expense_items as $item) {
+                // เพิ่มใน batch_items
                 $stmt->execute([$batch_id, $item['expense_id'], $item['amount']]);
+
+                // อัปเดต expenses table
+                $update_stmt->execute([$batch_id, $item['expense_id']]);
+
                 $success_count++;
             }
 
@@ -551,20 +564,40 @@ class BatchOperations {
             SELECT bi.*, e.exno, e.job_open_date as expense_date, e.transfer_amount,
                    e.receipt_images, e.additional_details, e.bookingno, e.containerno,
                    e.transfer_slip_image, e.verification_slip_image, e.reviewer_slip_image,
-                   e.vehicle_plate,
+                   e.vehicle_plate, e.status,
                    d.name as driver_name,
                    c.name as customer_name,
-                   i.name as item_name, i.description as item_description
+                   i.name as item_name, i.description as item_description,
+                   GROUP_CONCAT(DISTINCT bfu.file_path) as batch_files,
+                   GROUP_CONCAT(DISTINCT bfu.file_type) as batch_file_types,
+                   GROUP_CONCAT(DISTINCT bfu.original_filename) as batch_file_names
             FROM batch_items bi
             JOIN expenses e ON bi.expense_id = e.id
             LEFT JOIN items i ON e.item_id = i.id
             LEFT JOIN drivers d ON e.driver_id = d.id
             LEFT JOIN customers c ON e.customer_id = c.id
+            LEFT JOIN batch_file_uploads bfu ON bfu.batch_id = bi.batch_id AND bfu.expense_id = e.id
             WHERE bi.batch_id = ?
+            GROUP BY bi.id, e.id
             ORDER BY bi.id
         ");
         $stmt->execute([$batch_id]);
-        return $stmt->fetchAll();
+        $items = $stmt->fetchAll();
+
+        // แปลง batch files เป็น array
+        foreach ($items as &$item) {
+            if (!empty($item['batch_files'])) {
+                $item['batch_files_array'] = explode(',', $item['batch_files']);
+                $item['batch_file_types_array'] = explode(',', $item['batch_file_types']);
+                $item['batch_file_names_array'] = explode(',', $item['batch_file_names']);
+            } else {
+                $item['batch_files_array'] = [];
+                $item['batch_file_types_array'] = [];
+                $item['batch_file_names_array'] = [];
+            }
+        }
+
+        return $items;
     }
     
     // Helper Methods
