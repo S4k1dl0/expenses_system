@@ -18,12 +18,8 @@ $username = $_SESSION['username'];
 $batch_id = $_GET['batch_id'] ?? '';
 $batch_type = $_GET['type'] ?? '';
 
-// Debug logging
-error_log("batch_process.php - batch_id: " . $batch_id . ", batch_type: " . $batch_type . ", user_role: " . $user_role);
-
 if (empty($batch_id) || !in_array($batch_type, ['verification', 'review'])) {
-    $_SESSION['error'] = "Invalid batch parameters - batch_id: " . $batch_id . ", batch_type: " . $batch_type;
-    error_log("batch_process.php - Invalid parameters: batch_id=" . $batch_id . ", batch_type=" . $batch_type);
+    $_SESSION['error'] = "Invalid batch parameters";
     header('Location: ../dashboard.php');
     exit();
 }
@@ -40,8 +36,7 @@ if ($user_role === 'administrator') {
 }
 
 if (!$has_permission) {
-    $_SESSION['error'] = "You don't have permission to access this batch type - user_role: " . $user_role . ", batch_type: " . $batch_type;
-    error_log("batch_process.php - Permission denied: user_role=" . $user_role . ", batch_type=" . $batch_type);
+    $_SESSION['error'] = "You don't have permission to access this batch type";
     header('Location: ../dashboard.php');
     exit();
 }
@@ -53,11 +48,8 @@ try {
     $batchOps = new BatchOperations($db);
 
     $batch_info = $batchOps->getBatchInfo($batch_id);
-    error_log("batch_process.php - getBatchInfo result: " . print_r($batch_info, true));
-
     if (!$batch_info) {
-        error_log("batch_process.php - Batch not found: " . $batch_id);
-        throw new Exception('Batch not found: ' . $batch_id);
+        throw new Exception('Batch not found');
     }
 
     // Check if user can access this batch
@@ -92,8 +84,6 @@ try {
     $batch_items = $batchOps->getBatchItems($batch_id);
 
 } catch (Exception $e) {
-    error_log("batch_process.php - Exception: " . $e->getMessage());
-    error_log("batch_process.php - Exception trace: " . $e->getTraceAsString());
     $_SESSION['error'] = $e->getMessage();
     header('Location: ../dashboard.php');
     exit();
