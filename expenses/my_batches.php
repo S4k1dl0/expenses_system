@@ -136,17 +136,17 @@ try {
     
     // Get summary statistics
     $stats_sql = "
-        SELECT 
+        SELECT
             COUNT(*) as total_batches,
             SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_count,
             SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END) as processing_count,
             SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_count,
             SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed_count,
             SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_count,
-            SUM(total_amount) as total_amount,
-            SUM(item_count) as total_items
+            COALESCE(SUM(total_amount), 0) as total_amount,
+            COALESCE(SUM(item_count), 0) as total_items
         FROM batch_operations bo
-        WHERE bo.operation_type = ?" . 
+        WHERE bo.operation_type = ?" .
         ($user_role !== 'administrator' ? ' AND bo.user_id = ?' : '');
     
     $stats_params = [$batch_type];
@@ -283,27 +283,27 @@ $page_title = ($user_role === 'administrator' ? 'All ' : 'My ') . ucfirst($batch
                             <h5 class="mb-3"><i class="fas fa-chart-bar me-2"></i>Summary Statistics</h5>
                             <div class="row text-center">
                                 <div class="col-md-2">
-                                    <h3><?php echo number_format($stats['total_batches']); ?></h3>
+                                    <h3><?php echo number_format($stats['total_batches'] ?? 0); ?></h3>
                                     <small>Total Batches</small>
                                 </div>
                                 <div class="col-md-2">
-                                    <h3><?php echo number_format($stats['total_items']); ?></h3>
+                                    <h3><?php echo number_format($stats['total_items'] ?? 0); ?></h3>
                                     <small>Total Items</small>
                                 </div>
                                 <div class="col-md-2">
-                                    <h3><?php echo number_format($stats['total_amount'], 2); ?></h3>
+                                    <h3><?php echo number_format($stats['total_amount'] ?? 0, 2); ?></h3>
                                     <small>Total Amount (฿)</small>
                                 </div>
                                 <div class="col-md-2">
-                                    <h3 class="text-warning"><?php echo number_format($stats['pending_count']); ?></h3>
+                                    <h3 class="text-warning"><?php echo number_format($stats['pending_count'] ?? 0); ?></h3>
                                     <small>Pending</small>
                                 </div>
                                 <div class="col-md-2">
-                                    <h3 class="text-success"><?php echo number_format($stats['completed_count']); ?></h3>
+                                    <h3 class="text-success"><?php echo number_format($stats['completed_count'] ?? 0); ?></h3>
                                     <small>Completed</small>
                                 </div>
                                 <div class="col-md-2">
-                                    <h3 class="text-danger"><?php echo number_format($stats['failed_count']); ?></h3>
+                                    <h3 class="text-danger"><?php echo number_format($stats['failed_count'] ?? 0); ?></h3>
                                     <small>Failed</small>
                                 </div>
                             </div>
