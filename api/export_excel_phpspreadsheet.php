@@ -173,7 +173,6 @@ $query = "
     LEFT JOIN users ru ON rb.user_id = ru.id
 
     $where_clause
-    GROUP BY e.id
     ORDER BY e.created_at ASC
 ";
 
