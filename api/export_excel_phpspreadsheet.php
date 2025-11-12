@@ -173,6 +173,7 @@ $query = "
     LEFT JOIN users ru ON rb.user_id = ru.id
 
     $where_clause
+    GROUP BY e.id, vbi.batch_id, vb.id, rbi.batch_id, rb.id
     ORDER BY e.created_at ASC
 ";
 
