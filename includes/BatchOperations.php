@@ -769,9 +769,15 @@ class BatchOperations {
                 ]);
             }
 
-            // อัปเดตสถานะ Batch
+            // อัปเดตสถานะ Batch และ transfer_number
             $final_status = ($error_count === 0) ? 'completed' : 'failed';
-            $this->updateBatchStatus($batch_id, $final_status, true);
+
+            // รวม transfer_numbers จากไฟล์ที่อัปโหลด
+            $transfer_numbers = array_column($uploaded_files, 'transfer_number');
+            $combined_transfer_number = implode(', ', array_unique($transfer_numbers));
+
+            // อัปเดต batch_operations ด้วย transfer_number
+            $this->updateBatchStatus($batch_id, $final_status, true, $combined_transfer_number);
 
             $this->db->commit();
 
@@ -901,9 +907,15 @@ class BatchOperations {
 
             $this->endPerformanceLog('processing', $processed, $success_count, $error_count);
 
-            // อัปเดตสถานะ Batch
+            // อัปเดตสถานะ Batch และ transfer_number
             $final_status = ($error_count === 0) ? 'completed' : 'completed_with_errors';
-            $this->updateBatchStatus($batch_id, $final_status, true);
+
+            // รวม transfer_numbers จากไฟล์ที่อัปโหลด
+            $transfer_numbers = array_column($uploaded_files, 'transfer_number');
+            $combined_transfer_number = implode(', ', array_unique($transfer_numbers));
+
+            // อัปเดต batch_operations ด้วย transfer_number
+            $this->updateBatchStatus($batch_id, $final_status, true, $combined_transfer_number);
 
             // Log batch completion activity
             $this->logIndividualExpenseActivity(
@@ -912,8 +924,8 @@ class BatchOperations {
                 'batch_operations',
                 $batch_id,
                 null,
-                ['final_status' => $final_status, 'success_count' => $success_count, 'error_count' => $error_count, 'files_count' => count($uploaded_files)],
-                "Review batch {$batch_id} " . ($final_status === 'completed' ? 'completed successfully' : 'completed with errors') . " - Success: {$success_count}, Errors: {$error_count}, Files: " . count($uploaded_files)
+                ['final_status' => $final_status, 'success_count' => $success_count, 'error_count' => $error_count, 'files_count' => count($uploaded_files), 'transfer_numbers' => $combined_transfer_number],
+                "Review batch {$batch_id} " . ($final_status === 'completed' ? 'completed successfully' : 'completed with errors') . " - Success: {$success_count}, Errors: {$error_count}, Files: " . count($uploaded_files) . ", Transfer Numbers: {$combined_transfer_number}"
             );
 
             // บันทึกข้อมูลไฟล์ที่อัปโหลด
