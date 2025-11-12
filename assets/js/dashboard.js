@@ -65,6 +65,24 @@ function loadRecentExpenses() {
                     formatDate(expense.withdrawal_date) :
                     '<span class="text-muted">-</span>';
 
+                // Format Status & Batches
+                let statusAndBatches = `<span class="badge ${statusClass}"><i class="${getStatusIcon(expense.status)} me-1"></i>${statusText}</span>`;
+
+                if (expense.verification_batch_id) {
+                    const batchStatusClass = expense.verification_batch_status === 'completed' ? 'success' :
+                                           expense.verification_batch_status === 'pending' ? 'warning' : 'secondary';
+                    statusAndBatches += `
+                        <br><small class="text-primary">
+                            <i class="fas fa-check-circle me-1"></i>
+                            Verification Batch: #${expense.verification_batch_id}
+                            ${expense.verification_batch_user ? `<br><span class="text-muted">by ${expense.verification_batch_user}</span>` : ''}
+                            <br><span class="badge badge-sm bg-${batchStatusClass}">
+                                ${expense.verification_batch_status ? expense.verification_batch_status.charAt(0).toUpperCase() + expense.verification_batch_status.slice(1) : 'Unknown'}
+                            </span>
+                        </small>
+                    `;
+                }
+
                 const row = `
                     <tr>
                         <td><strong>${expense.exno}</strong></td>
@@ -74,7 +92,7 @@ function loadRecentExpenses() {
                         <td class="text-end">${transferAmount}</td>
                         <td style="max-width: 200px;">${receiptNumbers}</td>
                         <td>${withdrawalDate}</td>
-                        <td><span class="badge ${statusClass}"><i class="${getStatusIcon(expense.status)} me-1"></i>${statusText}</span></td>
+                        <td><div>${statusAndBatches}</div></td>
                         <td>
                             <div class="btn-group btn-group-sm">
                                 <a href="expenses/view.php?id=${expense.id}" class="btn btn-outline-primary btn-sm" title="View Details">

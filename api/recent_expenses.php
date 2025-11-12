@@ -36,7 +36,7 @@ try {
 
     $transfer_amount_field = $transfer_amount_exists ? 'e.transfer_amount' : '0 as transfer_amount';
 
-    // Get recent expenses with related data
+    // Get recent expenses with related data including batch information
     $stmt = $db->prepare("
         SELECT
             e.id,
@@ -50,11 +50,18 @@ try {
             COALESCE(e.total_amount, 0) as total_amount,
             i.name as item_name,
             c.name as customer_name,
-            d.name as driver_name
+            d.name as driver_name,
+            vbi.batch_id as verification_batch_id,
+            vb.user_id as verification_batch_created_by,
+            vu.full_name as verification_batch_user,
+            vb.status as verification_batch_status
         FROM expenses e
         LEFT JOIN items i ON e.item_id = i.id
         LEFT JOIN customers c ON e.customer_id = c.id
         LEFT JOIN drivers d ON e.driver_id = d.id
+        LEFT JOIN batch_items vbi ON e.id = vbi.expense_id
+        LEFT JOIN batch_operations vb ON vbi.batch_id = vb.batch_id AND vb.operation_type = 'verification'
+        LEFT JOIN users vu ON vb.user_id = vu.id
         $where_clause
         ORDER BY e.created_at DESC
         LIMIT 10
