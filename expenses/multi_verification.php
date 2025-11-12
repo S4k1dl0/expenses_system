@@ -420,25 +420,30 @@ $username = $_SESSION['username'];
 
             expenses.forEach(expense => {
                 const isSelected = selectedExpenses.has(expense.id);
+
+                // Create checkbox element separately to avoid JSON escaping issues
+                const checkbox = $('<input>')
+                    .attr('type', 'checkbox')
+                    .addClass('form-check-input expense-checkbox')
+                    .prop('checked', isSelected)
+                    .data('expense', expense); // Use jQuery data() instead of JSON.stringify
+
                 const row = $(`
                     <tr class="expense-row ${isSelected ? 'selected' : ''}" data-id="${expense.id}">
-                        <td>
-                            <input type="checkbox" class="form-check-input expense-checkbox"
-                                   ${isSelected ? 'checked' : ''} data-expense='${JSON.stringify(expense)}'>
-                        </td>
+                        <td></td>
                         <td>
                             <strong>${expense.exno}</strong>
                         </td>
-                        <td>${new Date(expense.expense_date).toLocaleDateString('th-TH')}</td>
+                        <td>${expense.expense_date ? new Date(expense.expense_date).toLocaleDateString('th-TH') : '-'}</td>
                         <td>${expense.customer_name || '-'}</td>
                         <td>
-                            <div class="text-truncate" style="max-width: 200px;" title="${expense.item_name || 'N/A'} - ${expense.description}">
+                            <div class="text-truncate" style="max-width: 200px;" title="${expense.item_name || 'N/A'} - ${expense.description || ''}">
                                 <strong class="text-primary">${expense.item_name || 'N/A'}</strong><br>
-                                <small class="text-muted">${expense.description}</small>
+                                <small class="text-muted">${expense.description || ''}</small>
                             </div>
                         </td>
                         <td>
-                            <strong class="text-primary">${parseFloat(expense.transfer_amount).toLocaleString('th-TH', {minimumFractionDigits: 2})} บาท</strong>
+                            <strong class="text-primary">${(expense.transfer_amount ? parseFloat(expense.transfer_amount) : 0).toLocaleString('th-TH', {minimumFractionDigits: 2})} บาท</strong>
                         </td>
                         <td>
                             <span class="badge bg-warning">${expense.status}</span>
@@ -453,6 +458,8 @@ $username = $_SESSION['username'];
                     </tr>
                 `);
 
+                // Insert checkbox into the first cell
+                row.find('td:first').append(checkbox);
                 tbody.append(row);
             });
 
@@ -482,24 +489,53 @@ $username = $_SESSION['username'];
             let maxDate = null;
 
             selectedExpenses.forEach(expense => {
-                totalAmount += parseFloat(expense.transfer_amount);
-                const expenseDate = new Date(expense.expense_date);
+                // Debug log to check data
+                console.log('Expense data:', expense);
 
-                if (!minDate || expenseDate < minDate) minDate = expenseDate;
-                if (!maxDate || expenseDate > maxDate) maxDate = expenseDate;
+                // Handle amount - check for null/undefined and convert to number
+                const amount = expense.transfer_amount || expense.verification_amount || 0;
+                const numericAmount = parseFloat(amount);
+                if (!isNaN(numericAmount)) {
+                    totalAmount += numericAmount;
+                } else {
+                    console.warn('Invalid amount for expense:', expense.id, 'Amount:', amount);
+                }
+
+                // Handle date - check for null/undefined and create valid date
+                const dateValue = expense.expense_date || expense.job_open_date || expense.created_at;
+                if (dateValue) {
+                    const expenseDate = new Date(dateValue);
+                    if (!isNaN(expenseDate.getTime())) {
+                        if (!minDate || expenseDate < minDate) minDate = expenseDate;
+                        if (!maxDate || expenseDate > maxDate) maxDate = expenseDate;
+                    } else {
+                        console.warn('Invalid date for expense:', expense.id, 'Date:', dateValue);
+                    }
+                } else {
+                    console.warn('No date found for expense:', expense.id);
+                }
             });
 
             $('#selectedCount').text(count);
-            $('#selectedAmount').text(totalAmount.toLocaleString('th-TH', {minimumFractionDigits: 2}));
+
+            // Handle NaN for amount display
+            if (isNaN(totalAmount)) {
+                $('#selectedAmount').text('0.00');
+            } else {
+                $('#selectedAmount').text(totalAmount.toLocaleString('th-TH', {minimumFractionDigits: 2}));
+            }
 
             if (count > 0) {
-                const dateRangeText = minDate && maxDate ?
-                    (minDate.getTime() === maxDate.getTime() ?
+                let dateRangeText = '-';
+                if (minDate && maxDate && !isNaN(minDate.getTime()) && !isNaN(maxDate.getTime())) {
+                    dateRangeText = minDate.getTime() === maxDate.getTime() ?
                         minDate.toLocaleDateString('th-TH') :
-                        `${minDate.toLocaleDateString('th-TH')} - ${maxDate.toLocaleDateString('th-TH')}`) : '-';
+                        `${minDate.toLocaleDateString('th-TH')} - ${maxDate.toLocaleDateString('th-TH')}`;
+                }
                 $('#dateRange').text(dateRangeText);
                 $('#selectedSummary').show();
             } else {
+                $('#dateRange').text('-');
                 $('#selectedSummary').hide();
             }
         }
