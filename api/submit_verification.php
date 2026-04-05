@@ -55,8 +55,8 @@ try {
     }
     
     // Check if expense is in correct status (admin can override)
-    if (!$admin_override && $expense['status'] !== 'open') {
-        throw new Exception('Expense must be in "open" status for verification');
+    if (!$admin_override && $expense['status'] !== 'checker') {
+        throw new Exception('Expense must be in "checker" status for verification');
     }
 
     // Check if verification already exists (admin can override)

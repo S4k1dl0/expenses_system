@@ -88,14 +88,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $update_fields = [];
             
             if ($user_role === 'verification') {
-                if ($action === 'verify' && $expense['status'] === 'open') {
+                // First step: checker -> checked
+                if ($action === 'verify' && $expense['status'] === 'checker') {
                     $can_process = true;
-                    $new_status = 'pending';
+                    $new_status = 'checked';
                     $update_fields = [
-                        'status' => 'pending',
+                        'status' => 'checked',
                         'verification_by' => $user_id,
                         'verification_date' => date('Y-m-d H:i:s'),
                         'verification_transfer_no' => $_POST['verification_transfer_no'] ?? $expense['transfer_no']
+                    ];
+                }
+                // Second step: checked -> pending (batch operation)
+                elseif ($action === 'batch_to_pending' && $expense['status'] === 'checked') {
+                    $can_process = true;
+                    $new_status = 'pending';
+                    $update_fields = [
+                        'status' => 'pending'
                     ];
 
                     // Add bulk slip if uploaded

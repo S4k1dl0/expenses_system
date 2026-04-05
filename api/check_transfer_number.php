@@ -16,13 +16,24 @@ try {
         throw new Exception('Only POST method allowed');
     }
     
-    // Get transfer number from request
+    // Get transfer number and expense ID from request
     $transfer_no = trim($_POST['transfer_no'] ?? '');
-    
+    $exclude_expense_id = intval($_POST['exclude_expense_id'] ?? 0);
+
     if (empty($transfer_no)) {
         echo json_encode([
             'exists' => false,
             'message' => 'Transfer number is empty'
+        ]);
+        exit;
+    }
+
+    // Validate transfer_no contains only alphanumeric characters
+    if (!preg_match('/^[A-Za-z0-9]+$/', $transfer_no)) {
+        echo json_encode([
+            'exists' => false,
+            'valid' => false,
+            'message' => 'Transfer Number must contain only English letters and numbers'
         ]);
         exit;
     }
@@ -33,14 +44,26 @@ try {
     $reference = '';
 
     // 1. Check in expenses table (individual expense transfer numbers)
-    $stmt = $db->prepare("
-        SELECT transfer_no, exno, id as expense_id, status
-        FROM expenses
-        WHERE transfer_no = ? AND transfer_no != ''
-        AND status NOT IN ('rejected', 'returned')
-        LIMIT 1
-    ");
-    $stmt->execute([$transfer_no]);
+    if ($exclude_expense_id > 0) {
+        $stmt = $db->prepare("
+            SELECT transfer_no, exno, id as expense_id, status
+            FROM expenses
+            WHERE transfer_no = ? AND transfer_no != ''
+            AND id != ?
+            AND status NOT IN ('rejected', 'returned')
+            LIMIT 1
+        ");
+        $stmt->execute([$transfer_no, $exclude_expense_id]);
+    } else {
+        $stmt = $db->prepare("
+            SELECT transfer_no, exno, id as expense_id, status
+            FROM expenses
+            WHERE transfer_no = ? AND transfer_no != ''
+            AND status NOT IN ('rejected', 'returned')
+            LIMIT 1
+        ");
+        $stmt->execute([$transfer_no]);
+    }
     $expense_result = $stmt->fetch();
 
     if ($expense_result) {

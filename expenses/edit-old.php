@@ -61,7 +61,7 @@ if (!$expense) {
 $user_id = $_SESSION['user_id'];
 $user_role = $_SESSION['role'];
 
-if (!canEditExpense($expense, $user_id, $user_role)) {
+if (!canEditExpense($expense, $user_role, $user_id)) {
     $_SESSION['message'] = 'You do not have permission to edit this expense. Rejected expenses cannot be edited except by the creator for resubmission.';
     $_SESSION['message_type'] = 'warning';
     header('Location: view.php?id=' . $expense_id);

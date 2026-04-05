@@ -58,6 +58,35 @@ if (!empty($status_filter)) {
     $params[] = $status_filter;
 }
 
+// Draft filter (from URL parameter)
+$is_draft_filter = $_GET['is_draft'] ?? '';
+if ($is_draft_filter !== '') {
+    $where_conditions[] = 'e.is_draft = ?';
+    $params[] = (int)$is_draft_filter;
+}
+
+// Role-based draft filtering
+if ($user_role === 'data_entry') {
+    // Data entry sees all their own expenses (drafts and submitted)
+    // No additional filter needed
+} elseif ($user_role === 'checker') {
+    // Checker sees ALL expenses (no filter) so they can find expenses they returned
+    // No additional filter needed - they can see everything
+} elseif ($user_role === 'verification') {
+    // Verification sees expenses in 'checker' status (already approved by checker)
+    if (empty($status_filter)) {
+        $where_conditions[] = 'e.status = ?';
+        $params[] = 'checker';
+    }
+} elseif ($user_role === 'reviewer') {
+    // Reviewer sees expenses in 'pending' status
+    if (empty($status_filter)) {
+        $where_conditions[] = 'e.status = ?';
+        $params[] = 'pending';
+    }
+}
+// Administrator, report_viewer, and checker see everything by default
+
 $where_clause = !empty($where_conditions) ? 'WHERE ' . implode(' AND ', $where_conditions) : '';
 
 // Get total count for pagination
@@ -82,6 +111,7 @@ $stmt = $db->prepare("
         c.name as customer_name,
         d.name as driver_name,
         u.full_name as created_by_name,
+        cu.full_name as checker_name,
         vbi.batch_id as verification_batch_id,
         vb.user_id as verification_batch_created_by,
         vu.full_name as verification_batch_user,
@@ -91,6 +121,7 @@ $stmt = $db->prepare("
     LEFT JOIN customers c ON e.customer_id = c.id
     LEFT JOIN drivers d ON e.driver_id = d.id
     LEFT JOIN users u ON e.created_by = u.id
+    LEFT JOIN users cu ON e.checker_reviewed_by = cu.id
     LEFT JOIN batch_items vbi ON e.id = vbi.expense_id
     LEFT JOIN batch_operations vb ON vbi.batch_id = vb.batch_id AND vb.operation_type = 'verification'
     LEFT JOIN users vu ON vb.user_id = vu.id
@@ -150,6 +181,7 @@ $expenses = $stmt->fetchAll();
                             <select class="form-select" id="status" name="status">
                                 <option value="">All Statuses</option>
                                 <option value="open" <?php echo $status_filter === 'open' ? 'selected' : ''; ?>>Open</option>
+                                <option value="checker" <?php echo $status_filter === 'checker' ? 'selected' : ''; ?>>Checker</option>
                                 <option value="checked" <?php echo $status_filter === 'checked' ? 'selected' : ''; ?>>Checked</option>
                                 <option value="pending" <?php echo $status_filter === 'pending' ? 'selected' : ''; ?>>Pending</option>
                                 <option value="success" <?php echo $status_filter === 'success' ? 'selected' : ''; ?>>Approved</option>
@@ -367,6 +399,11 @@ $expenses = $stmt->fetchAll();
                                                 <td>
                                                     <div>
                                                         <?php echo getStatusBadge($expense['status']); ?>
+                                                        <?php if ($expense['is_draft'] == 1): ?>
+                                                            <br><span class="badge bg-secondary">
+                                                                <i class="fas fa-edit me-1"></i>Draft
+                                                            </span>
+                                                        <?php endif; ?>
 
                                                         <?php if (!empty($expense['verification_batch_id'])): ?>
                                                             <br><small class="text-info">
@@ -383,6 +420,15 @@ $expenses = $stmt->fetchAll();
                                                             </small>
                                                         <?php endif; ?>
 
+                                                        <?php if (!empty($expense['checker_name'])): ?>
+                                                            <br><small class="text-success">
+                                                                <i class="fas fa-user-edit me-1"></i>
+                                                                Checked by: <?php echo htmlspecialchars($expense['checker_name']); ?>
+                                                                <?php if (!empty($expense['checker_reviewed_at'])): ?>
+                                                                    <br><span class="text-muted"><?php echo date('d/m/Y H:i', strtotime($expense['checker_reviewed_at'])); ?></span>
+                                                                <?php endif; ?>
+                                                            </small>
+                                                        <?php endif; ?>
 
                                                     </div>
                                                 </td>
@@ -403,7 +449,7 @@ $expenses = $stmt->fetchAll();
                                                            class="btn btn-outline-primary" title="View">
                                                             <i class="fas fa-eye"></i>
                                                         </a>
-                                                        <?php if (canEditExpense($expense, $user_id, $user_role)): ?>
+                                                        <?php if (canEditExpense($expense, $user_role, $user_id)): ?>
                                                             <a href="edit.php?id=<?php echo $expense['id']; ?>"
                                                                class="btn btn-outline-secondary" title="Edit">
                                                                 <i class="fas fa-edit"></i>

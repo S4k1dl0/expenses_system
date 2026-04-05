@@ -11,12 +11,19 @@ ini_set('log_errors', 1);
 
 session_start();
 require_once '../config/database.php';
+require_once '../includes/functions.php';
 
 // Check if user is logged in
 if (!isset($_SESSION['user_id'])) {
     header('Location: ../login.php');
     exit();
 }
+
+$database = new Database();
+$db = $database->getConnection();
+
+$user_id = $_SESSION['user_id'];
+$user_role = $_SESSION['role'];
 
 try {
     $database = new Database();
@@ -278,6 +285,38 @@ foreach ($expenses as $expense) {
 
     $expense_receipts[$expense['expense_id']] = $receipts;
 }
+
+// Count total receipt rows for logging
+$total_receipt_rows = 0;
+foreach ($expense_receipts as $receipts) {
+    $total_receipt_rows += count($receipts);
+}
+
+// Log export activity
+$export_details = [
+    'filename' => 'expenses_per_receipt_' . date('Y-m-d_H-i-s') . '.csv',
+    'expense_count' => count($expenses),
+    'receipt_count' => $total_receipt_rows,
+    'filters' => [
+        'search' => $search,
+        'status' => $status_filter,
+        'date_from' => $date_from,
+        'date_to' => $date_to
+    ]
+];
+
+logActivity(
+    $db,
+    $user_id,
+    'export_csv_per_receipt',
+    'expenses',
+    null,
+    "CSV Per Receipt Export: {$export_details['expense_count']} expenses, {$export_details['receipt_count']} receipt rows exported",
+    $_SERVER['REMOTE_ADDR'] ?? '',
+    $_SERVER['HTTP_USER_AGENT'] ?? '',
+    null,
+    $export_details
+);
 
 // Set CSV headers for Excel compatibility with Thai language
 $filename = 'expenses_per_receipt_' . date('Y-m-d_H-i-s') . '.csv';

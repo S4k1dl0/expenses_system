@@ -94,6 +94,13 @@ $role_permissions = [
         'reports' => [],
         'system' => []
     ],
+    'checker' => [
+        'expenses' => ['view_all', 'edit_submitted', 'change_status_to_checker', 'upload_files', 'download_files'],
+        'master_data' => ['view_items', 'view_customers', 'view_drivers'],
+        'users' => [],
+        'reports' => ['view_reports'],
+        'system' => []
+    ],
     'verification' => [
         'expenses' => ['view_own', 'view_all', 'create', 'edit_own', 'edit_all', 'change_status_to_pending', 'upload_files', 'download_files'],
         'master_data' => ['view_items', 'view_customers', 'view_drivers'],
@@ -116,7 +123,7 @@ $role_permissions = [
         'system' => []
     ],
     'administrator' => [
-        'expenses' => ['view_own', 'view_all', 'create', 'edit_own', 'edit_all', 'delete', 'change_status_to_pending', 'change_status_to_success', 'change_status_revert', 'upload_files', 'download_files'],
+        'expenses' => ['view_own', 'view_all', 'create', 'edit_own', 'edit_all', 'edit_draft', 'submit_for_review', 'checker_approve', 'checker_return', 'delete', 'change_status_to_pending', 'change_status_to_success', 'change_status_revert', 'upload_files', 'download_files'],
         'master_data' => ['view_items', 'manage_items', 'view_customers', 'manage_customers', 'view_drivers', 'manage_drivers', 'import_export'],
         'users' => ['view_users', 'create_users', 'edit_users', 'delete_users', 'manage_roles', 'reset_passwords'],
         'reports' => ['view_reports', 'export_reports', 'view_analytics', 'view_activity_logs'],
@@ -126,7 +133,7 @@ $role_permissions = [
 
 // Get user statistics by role
 $user_stats = [];
-foreach (['data_entry', 'verification', 'reviewer', 'report_viewer', 'administrator'] as $role) {
+foreach (['data_entry', 'checker', 'verification', 'reviewer', 'report_viewer', 'administrator'] as $role) {
     $stmt = $db->prepare("SELECT COUNT(*) as count FROM users WHERE role = ? AND is_active = 1");
     $stmt->execute([$role]);
     $user_stats[$role] = $stmt->fetch()['count'];
@@ -195,6 +202,16 @@ foreach (['data_entry', 'verification', 'reviewer', 'report_viewer', 'administra
                 </div>
             </div>
             <div class="col-md-3">
+                <div class="card border-success">
+                    <div class="card-body text-center">
+                        <i class="fas fa-user-edit fa-2x text-success mb-2"></i>
+                        <h5>Checker</h5>
+                        <h3 class="text-success"><?php echo $user_stats['checker']; ?></h3>
+                        <small class="text-muted">Active Users</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
                 <div class="card border-info">
                     <div class="card-body text-center">
                         <i class="fas fa-check-circle fa-2x text-info mb-2"></i>
@@ -238,6 +255,7 @@ foreach (['data_entry', 'verification', 'reviewer', 'report_viewer', 'administra
                             <tr>
                                 <th style="width: 300px;">Permission</th>
                                 <th class="role-header text-center bg-secondary">Data Entry</th>
+                                <th class="role-header text-center bg-success">Checker</th>
                                 <th class="role-header text-center bg-info">Verification</th>
                                 <th class="role-header text-center bg-warning">Reviewer</th>
                                 <th class="role-header text-center bg-primary">Report Viewer</th>
@@ -260,7 +278,7 @@ foreach (['data_entry', 'verification', 'reviewer', 'report_viewer', 'administra
                                 <?php foreach ($category['permissions'] as $perm_key => $perm_name): ?>
                                     <tr class="permission-item">
                                         <td class="ps-4"><?php echo $perm_name; ?></td>
-                                        <?php foreach (['data_entry', 'verification', 'reviewer', 'report_viewer', 'administrator'] as $role): ?>
+                                        <?php foreach (['data_entry', 'checker', 'verification', 'reviewer', 'report_viewer', 'administrator'] as $role): ?>
                                             <td class="permission-check">
                                                 <?php if (in_array($perm_key, $role_permissions[$role][$category_key] ?? [])): ?>
                                                     <i class="fas fa-check text-success"></i>

@@ -115,12 +115,26 @@ try {
     $total_records = $count_stmt->fetch()['total'];
     $total_pages = ceil($total_records / $limit);
     
-    // Get batches
+    // Get batches with reset information using new tracking columns
     $sql = "
         SELECT bo.*, u.full_name, u.username,
                COUNT(bi.id) as total_items,
                SUM(CASE WHEN bi.status = 'completed' THEN 1 ELSE 0 END) as completed_items,
-               SUM(CASE WHEN bi.status = 'failed' THEN 1 ELSE 0 END) as failed_items
+               SUM(CASE WHEN bi.status = 'failed' THEN 1 ELSE 0 END) as failed_items,
+               -- Use new reset tracking columns
+               bo.is_reset,
+               bo.reset_count,
+               bo.last_reset_at,
+               bo.last_reset_by,
+               -- Count reset items using new tracking
+               SUM(CASE WHEN bi.is_reset = 1 THEN 1 ELSE 0 END) as reset_items_count,
+               -- Count remaining items in batch (items not reset)
+               (SELECT COUNT(*) FROM expenses e
+                WHERE (e.batch_verification_id = bo.batch_id OR e.batch_review_id = bo.batch_id)
+                AND e.status = 'pending'
+               ) as remaining_items,
+               -- Get reset by user name
+               (SELECT u2.full_name FROM users u2 WHERE u2.id = bo.last_reset_by) as reset_by_name
         FROM batch_operations bo
         LEFT JOIN users u ON bo.user_id = u.id
         LEFT JOIN batch_items bi ON bo.batch_id = bi.batch_id
@@ -134,26 +148,35 @@ try {
     $stmt->execute($params);
     $batches = $stmt->fetchAll();
     
-    // Get summary statistics
+    // Get summary statistics with reset tracking
     $stats_sql = "
         SELECT
             COUNT(*) as total_batches,
             SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_count,
             SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END) as processing_count,
-            SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_count,
+            SUM(CASE WHEN status = 'completed' AND (is_reset = 0 OR is_reset IS NULL) THEN 1 ELSE 0 END) as completed_count,
             SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed_count,
             SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_count,
-            COALESCE(SUM(total_amount), 0) as total_amount,
-            COALESCE(SUM(item_count), 0) as total_items
+            -- Original totals (including reset items)
+            COALESCE(SUM(total_amount), 0) as original_total_amount,
+            COALESCE(SUM(item_count), 0) as original_total_items,
+            -- Reset statistics
+            SUM(CASE WHEN is_reset = 1 THEN 1 ELSE 0 END) as reset_batches_count,
+            COALESCE(SUM(reset_count), 0) as total_reset_items,
+            -- Active totals (excluding fully reset batches)
+            COALESCE(SUM(CASE WHEN is_reset = 0 OR (is_reset = 1 AND reset_count < item_count) THEN total_amount ELSE 0 END), 0) as active_total_amount,
+            COALESCE(SUM(CASE WHEN is_reset = 0 THEN item_count WHEN is_reset = 1 THEN (item_count - reset_count) ELSE 0 END), 0) as active_total_items,
+            -- Count active batches (not fully reset)
+            SUM(CASE WHEN is_reset = 0 OR (is_reset = 1 AND reset_count < item_count) THEN 1 ELSE 0 END) as active_batches_count
         FROM batch_operations bo
         WHERE bo.operation_type = ?" .
         ($user_role !== 'administrator' ? ' AND bo.user_id = ?' : '');
-    
+
     $stats_params = [$batch_type];
     if ($user_role !== 'administrator') {
         $stats_params[] = $user_id;
     }
-    
+
     $stats_stmt = $db->prepare($stats_sql);
     $stats_stmt->execute($stats_params);
     $stats = $stats_stmt->fetch();
@@ -168,8 +191,13 @@ try {
         'completed_count' => 0,
         'failed_count' => 0,
         'cancelled_count' => 0,
-        'total_amount' => 0,
-        'total_items' => 0
+        'original_total_amount' => 0,
+        'original_total_items' => 0,
+        'reset_batches_count' => 0,
+        'total_reset_items' => 0,
+        'active_total_amount' => 0,
+        'active_total_items' => 0,
+        'active_batches_count' => 0
     ];
     $batches = [];
     $total_records = 0;
@@ -210,6 +238,51 @@ $page_title = ($user_role === 'administrator' ? 'All ' : 'My ') . ucfirst($batch
         .batch-card.status-completed { border-left-color: #198754; }
         .batch-card.status-failed { border-left-color: #dc3545; }
         .batch-card.status-cancelled { border-left-color: #6c757d; }
+
+        /* Reset batch styles */
+        .batch-card.batch-reset {
+            background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%);
+            border: 2px solid #f39c12;
+            border-left: 6px solid #e67e22;
+        }
+        .batch-card.batch-reset:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 12px rgba(243, 156, 18, 0.3);
+        }
+
+        /* Reset status badge */
+        .badge.bg-warning.text-dark {
+            background-color: #ffc107 !important;
+            color: #212529 !important;
+            border: 1px solid #ffca2c;
+        }
+        .badge.bg-warning.text-dark:hover {
+            background-color: #ffcd39 !important;
+        }
+
+        .alert-sm {
+            font-size: 0.875rem;
+        }
+
+        .batch-reset .card-body {
+            position: relative;
+        }
+
+        .batch-reset::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: repeating-linear-gradient(
+                45deg,
+                #f39c12,
+                #f39c12 10px,
+                #e67e22 10px,
+                #e67e22 20px
+            );
+        }
         
         .stats-card {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -231,6 +304,24 @@ $page_title = ($user_role === 'administrator' ? 'All ' : 'My ') . ucfirst($batch
         
         .batch-actions .btn {
             margin: 2px;
+        }
+
+        /* Improve text-muted visibility */
+        .text-muted {
+            color: #495057 !important; /* Darker gray instead of default #6c757d */
+        }
+
+        /* Specific overrides for better contrast */
+        .stats-card .text-muted {
+            color: rgba(255, 255, 255, 0.8) !important; /* White with opacity for dark backgrounds */
+        }
+
+        .alert .text-muted {
+            color: #856404 !important; /* Darker color for warning alerts */
+        }
+
+        .batch-card .text-muted {
+            color: #495057 !important; /* Consistent darker gray for batch cards */
         }
     </style>
 </head>
@@ -281,18 +372,23 @@ $page_title = ($user_role === 'administrator' ? 'All ' : 'My ') . ucfirst($batch
                     <div class="col-12">
                         <div class="stats-card p-4">
                             <h5 class="mb-3"><i class="fas fa-chart-bar me-2"></i>Summary Statistics</h5>
-                            <div class="row text-center">
+
+                            <!-- Active Statistics (excluding fully reset) -->
+                            <div class="row text-center mb-3">
                                 <div class="col-md-2">
-                                    <h3><?php echo number_format($stats['total_batches'] ?? 0); ?></h3>
-                                    <small>Total Batches</small>
+                                    <h3><?php echo number_format($stats['active_batches_count'] ?? 0); ?></h3>
+                                    <small>Active Batches</small>
+                                    <br><small class="text-muted">(not fully reset)</small>
                                 </div>
                                 <div class="col-md-2">
-                                    <h3><?php echo number_format($stats['total_items'] ?? 0); ?></h3>
-                                    <small>Total Items</small>
+                                    <h3><?php echo number_format($stats['active_total_items'] ?? 0); ?></h3>
+                                    <small>Active Items</small>
+                                    <br><small class="text-muted">(remaining)</small>
                                 </div>
                                 <div class="col-md-2">
-                                    <h3><?php echo number_format($stats['total_amount'] ?? 0, 2); ?></h3>
-                                    <small>Total Amount (฿)</small>
+                                    <h3>฿<?php echo number_format($stats['active_total_amount'] ?? 0, 2); ?></h3>
+                                    <small>Active Amount</small>
+                                    <br><small class="text-muted">(remaining)</small>
                                 </div>
                                 <div class="col-md-2">
                                     <h3 class="text-warning"><?php echo number_format($stats['pending_count'] ?? 0); ?></h3>
@@ -307,6 +403,63 @@ $page_title = ($user_role === 'administrator' ? 'All ' : 'My ') . ucfirst($batch
                                     <small>Failed</small>
                                 </div>
                             </div>
+
+                            <!-- Reset Statistics -->
+                            <?php if (($stats['reset_batches_count'] ?? 0) > 0): ?>
+                            <hr>
+                            <div class="row text-center mb-3">
+                                <div class="col-md-2">
+                                    <h4 class="text-muted"><?php echo number_format($stats['total_batches'] ?? 0); ?></h4>
+                                    <small class="text-muted">Total Batches (all)</small>
+                                </div>
+                                <div class="col-md-2">
+                                    <h4 class="text-muted"><?php echo number_format($stats['original_total_items'] ?? 0); ?></h4>
+                                    <small class="text-muted">Original Items (all)</small>
+                                </div>
+                                <div class="col-md-2">
+                                    <h4 class="text-muted">฿<?php echo number_format($stats['original_total_amount'] ?? 0, 2); ?></h4>
+                                    <small class="text-muted">Original Amount (all)</small>
+                                </div>
+                                <div class="col-md-2">
+                                    <h4 class="text-warning"><?php echo number_format($stats['reset_batches_count'] ?? 0); ?></h4>
+                                    <small class="text-warning">Reset Batches</small>
+                                </div>
+                                <div class="col-md-2">
+                                    <h4 class="text-warning"><?php echo number_format($stats['total_reset_items'] ?? 0); ?></h4>
+                                    <small class="text-warning">Reset Items</small>
+                                </div>
+                                <div class="col-md-2">
+                                    <h4 class="text-danger">฿<?php
+                                        $reset_amount = ($stats['original_total_amount'] ?? 0) - ($stats['active_total_amount'] ?? 0);
+                                        echo number_format($reset_amount, 2);
+                                    ?></h4>
+                                    <small class="text-danger">Reset Amount</small>
+                                </div>
+                            </div>
+
+                            <!-- Amount Comparison -->
+                            <div class="row text-center">
+                                <div class="col-md-12">
+                                    <div class="alert alert-info alert-sm mb-0" style="padding: 8px 12px;">
+                                        <i class="fas fa-calculator me-2"></i>
+                                        <strong>Amount Impact:</strong>
+                                        Original: ฿<?php echo number_format($stats['original_total_amount'] ?? 0, 2); ?>
+                                        →
+                                        Reset: ฿<?php echo number_format($reset_amount, 2); ?>
+                                        →
+                                        Remaining: ฿<?php echo number_format($stats['active_total_amount'] ?? 0, 2); ?>
+                                        <span class="badge bg-warning text-dark ms-2">
+                                            <?php
+                                                $reset_percentage = ($stats['original_total_amount'] > 0)
+                                                    ? ($reset_amount / $stats['original_total_amount']) * 100
+                                                    : 0;
+                                                echo number_format($reset_percentage, 1);
+                                            ?>% Reset
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -382,14 +535,54 @@ $page_title = ($user_role === 'administrator' ? 'All ' : 'My ') . ucfirst($batch
                 <?php else: ?>
 
                 <!-- Batch Cards -->
-                <?php foreach ($batches as $batch): ?>
-                <div class="card batch-card status-<?php echo $batch['status']; ?> mb-3">
+                <?php foreach ($batches as $batch):
+                    // Determine if batch has been reset using new tracking columns
+                    $is_reset = $batch['is_reset'] == 1;
+                    $reset_count = $batch['reset_count'] ?? 0;
+                    $is_partially_reset = $is_reset && $batch['remaining_items'] > 0;
+                    $is_fully_reset = $is_reset && $batch['remaining_items'] == 0;
+                ?>
+                <div class="card batch-card status-<?php echo $batch['status']; ?> <?php echo $is_reset ? 'batch-reset' : ''; ?> mb-3">
                     <div class="card-body">
+                        <?php if ($is_reset): ?>
+                        <!-- Reset Warning Banner -->
+                        <div class="alert alert-warning alert-sm mb-3" style="padding: 8px 12px; margin-bottom: 12px;">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-exclamation-triangle me-2"></i>
+                                <div class="flex-grow-1">
+                                    <?php if ($is_fully_reset): ?>
+                                        <strong>Batch Fully Reset</strong> - All items have been reset by admin
+                                    <?php else: ?>
+                                        <strong>Batch Partially Reset</strong> - Some items have been reset by admin
+                                    <?php endif; ?>
+                                    <br><small class="text-muted">
+                                        Last reset: <?php echo date('M d, Y H:i', strtotime($batch['last_reset_at'])); ?>
+                                        <?php if ($batch['reset_by_name']): ?>
+                                            by <?php echo htmlspecialchars($batch['reset_by_name']); ?>
+                                        <?php endif; ?>
+                                        <?php if ($is_partially_reset): ?>
+                                            | Remaining items: <?php echo $batch['remaining_items']; ?>
+                                        <?php endif; ?>
+                                        | Reset items: <?php echo $reset_count; ?>/<?php echo $batch['total_items']; ?>
+                                    </small>
+                                </div>
+                                <?php if ($is_fully_reset): ?>
+                                    <span class="badge bg-danger">Fully Reset</span>
+                                <?php else: ?>
+                                    <span class="badge bg-warning text-dark">Partially Reset</span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <?php endif; ?>
+
                         <div class="row align-items-center">
                             <div class="col-md-3">
                                 <h6 class="mb-1">
                                     <i class="fas fa-barcode me-1"></i>
                                     <?php echo htmlspecialchars($batch['batch_id']); ?>
+                                    <?php if ($is_reset): ?>
+                                        <i class="fas fa-undo text-warning ms-1" title="This batch has been reset"></i>
+                                    <?php endif; ?>
                                 </h6>
                                 <small class="text-muted">
                                     Created: <?php echo date('M d, Y H:i', strtotime($batch['created_at'])); ?>
@@ -402,28 +595,55 @@ $page_title = ($user_role === 'administrator' ? 'All ' : 'My ') . ucfirst($batch
                             </div>
 
                             <div class="col-md-2 text-center">
-                                <span class="badge bg-<?php echo $status_colors[$batch['status']]; ?> fs-6">
-                                    <?php echo ucfirst($batch['status']); ?>
-                                </span>
-                                <?php if ($batch['status'] === 'processing'): ?>
-                                <br><small class="text-muted">
-                                    Started: <?php echo $batch['started_at'] ? date('H:i', strtotime($batch['started_at'])) : '-'; ?>
-                                </small>
-                                <?php elseif ($batch['status'] === 'completed'): ?>
-                                <br><small class="text-success">
-                                    Completed: <?php echo $batch['completed_at'] ? date('H:i', strtotime($batch['completed_at'])) : '-'; ?>
-                                </small>
+                                <?php if ($is_reset): ?>
+                                    <!-- Show Reset status for reset batches -->
+                                    <span class="badge bg-warning text-dark fs-6">
+                                        <i class="fas fa-undo me-1"></i>Reset
+                                    </span>
+                                    <br><small class="text-warning">
+                                        Last reset: <?php echo $batch['last_reset_at'] ? date('M j, H:i', strtotime($batch['last_reset_at'])) : '-'; ?>
+                                    </small>
+                                <?php else: ?>
+                                    <!-- Show original status for non-reset batches -->
+                                    <span class="badge bg-<?php echo $status_colors[$batch['status']]; ?> fs-6">
+                                        <?php echo ucfirst($batch['status']); ?>
+                                    </span>
+                                    <?php if ($batch['status'] === 'processing'): ?>
+                                    <br><small class="text-muted">
+                                        Started: <?php echo $batch['started_at'] ? date('H:i', strtotime($batch['started_at'])) : '-'; ?>
+                                    </small>
+                                    <?php elseif ($batch['status'] === 'completed'): ?>
+                                    <br><small class="text-success">
+                                        Completed: <?php echo $batch['completed_at'] ? date('H:i', strtotime($batch['completed_at'])) : '-'; ?>
+                                    </small>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                             </div>
 
                             <div class="col-md-2 text-center">
-                                <h5 class="mb-0"><?php echo number_format($batch['item_count']); ?></h5>
+                                <h5 class="mb-0">
+                                    <?php echo number_format($batch['item_count']); ?>
+                                    <?php if ($is_reset): ?>
+                                        <small class="text-muted">(original)</small>
+                                    <?php endif; ?>
+                                </h5>
                                 <small class="text-muted">Items</small>
-                                <?php if ($batch['completed_items'] > 0 || $batch['failed_items'] > 0): ?>
-                                <br><small class="text-success"><?php echo $batch['completed_items']; ?> done</small>
-                                <?php if ($batch['failed_items'] > 0): ?>
-                                <small class="text-danger">, <?php echo $batch['failed_items']; ?> failed</small>
-                                <?php endif; ?>
+
+                                <?php if ($is_reset): ?>
+                                    <br><small class="text-warning">
+                                        <i class="fas fa-undo me-1"></i>
+                                        <?php echo $reset_count; ?> reset
+                                    </small>
+                                    <?php if ($batch['remaining_items'] > 0): ?>
+                                        <br><small class="text-info"><?php echo $batch['remaining_items']; ?> remaining</small>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <?php if ($batch['completed_items'] > 0 || $batch['failed_items'] > 0): ?>
+                                    <br><small class="text-success"><?php echo $batch['completed_items']; ?> done</small>
+                                    <?php if ($batch['failed_items'] > 0): ?>
+                                    <small class="text-danger">, <?php echo $batch['failed_items']; ?> failed</small>
+                                    <?php endif; ?>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                             </div>
 

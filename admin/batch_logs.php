@@ -31,8 +31,13 @@ try {
     }
 
     if (!empty($operation_type_filter)) {
-        $where_conditions[] = 'bol.operation_type = ?';
-        $params[] = $operation_type_filter;
+        if ($operation_type_filter === 'reset') {
+            $where_conditions[] = 'al.action_type LIKE ?';
+            $params[] = '%reset%';
+        } else {
+            $where_conditions[] = 'bol.operation_type = ?';
+            $params[] = $operation_type_filter;
+        }
     }
 
     if (!empty($date_from)) {

@@ -44,7 +44,7 @@ try {
     $admin_override = $admin_override && $is_admin;
     
     // Validate status
-    $valid_statuses = ['open', 'pending', 'success'];
+    $valid_statuses = ['open', 'checker', 'checked', 'pending', 'success', 'rejected', 'returned'];
     if (!in_array($new_status, $valid_statuses)) {
         http_response_code(400);
         echo json_encode(['error' => 'Invalid status']);
@@ -90,13 +90,36 @@ try {
         exit();
     }
     
-    // Update expense status
-    $stmt = $db->prepare("
-        UPDATE expenses 
-        SET status = ?, updated_at = CURRENT_TIMESTAMP 
-        WHERE id = ?
-    ");
-    $stmt->execute([$new_status, $expense_id]);
+    // Update expense status and clear workflow fields if resetting to open
+    if ($new_status === 'open' && $admin_override) {
+        // When admin resets to open, clear all workflow fields
+        $stmt = $db->prepare("
+            UPDATE expenses
+            SET status = ?,
+                checker_reviewed_by = NULL,
+                checker_reviewed_at = NULL,
+                checker_comment = NULL,
+                verification_by = NULL,
+                verification_date = NULL,
+                verification_amount = NULL,
+                verification_transfer_no = NULL,
+                reviewer_by = NULL,
+                reviewer_date = NULL,
+                reviewer_amount = NULL,
+                reviewer_transfer_no = NULL,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        ");
+        $stmt->execute([$new_status, $expense_id]);
+    } else {
+        // Normal status update
+        $stmt = $db->prepare("
+            UPDATE expenses
+            SET status = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        ");
+        $stmt->execute([$new_status, $expense_id]);
+    }
     
     // Log the status change
     $description = $admin_override ?

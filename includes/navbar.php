@@ -54,16 +54,32 @@ if ($current_dir !== 'expenses_system') {
                             <i class="fas fa-list me-2 text-primary"></i>View All
                         </a></li>
                         <li><hr class="dropdown-divider"></li>
+                        <?php if (in_array($_SESSION['role'], ['checker', 'administrator'])): ?>
+                            <li><h6 class="dropdown-header">Checker</h6></li>
+                            <li><a class="dropdown-item py-2" href="<?php echo $base_path; ?>checker/dashboard.php">
+                                <i class="fas fa-user-edit me-2 text-warning"></i>Checker Dashboard
+                            </a></li>
+                            <li><a class="dropdown-item py-2" href="<?php echo $base_path; ?>expenses/list.php?status=open&is_draft=0">
+                                <i class="fas fa-search me-2 text-info"></i>Pending Check
+                            </a></li>
+                            <li><a class="dropdown-item py-2" href="<?php echo $base_path; ?>admin/activity_logs.php?action=checker_approve">
+                                <i class="fas fa-history me-2 text-secondary"></i>My Activity Logs
+                            </a></li>
+                        <?php endif; ?>
+
                         <?php if (in_array($_SESSION['role'], ['verification', 'administrator'])): ?>
                             <li><h6 class="dropdown-header">Verification</h6></li>
                             <li><a class="dropdown-item py-2" href="<?php echo $base_path; ?>expenses/multi_verification.php">
                                 <i class="fas fa-check-double me-2 text-warning"></i>Multi Verification
                             </a></li>
-                            <li><a class="dropdown-item py-2" href="<?php echo $base_path; ?>expenses/list.php?status=open">
+                            <li><a class="dropdown-item py-2" href="<?php echo $base_path; ?>expenses/list.php?status=checker">
                                 <i class="fas fa-search me-2 text-info"></i>Pending Verification
                             </a></li>
                             <li><a class="dropdown-item py-2" href="<?php echo $base_path; ?>expenses/my_batches.php?type=verification">
                                 <i class="fas fa-history me-2 text-secondary"></i>My Verification Batches
+                            </a></li>
+                            <li><a class="dropdown-item py-2" href="<?php echo $base_path; ?>admin/activity_logs.php?action=batch_verification">
+                                <i class="fas fa-clipboard-list me-2 text-info"></i>Activity Logs
                             </a></li>
                         <?php endif; ?>
 
@@ -112,7 +128,7 @@ if ($current_dir !== 'expenses_system') {
                 </li>
 
                 <!-- Reports -->
-                <?php if (in_array($_SESSION['role'], ['data_entry', 'verification', 'reviewer', 'report_viewer', 'administrator'])): ?>
+                <?php if (in_array($_SESSION['role'], ['data_entry', 'checker', 'verification', 'reviewer', 'report_viewer', 'administrator'])): ?>
                 <li class="nav-item dropdown">
                     <a class="nav-link dropdown-toggle px-3 <?php echo ($current_dir === 'reports') ? 'active' : ''; ?>"
                        href="#" id="reportsDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
@@ -181,7 +197,7 @@ if ($current_dir !== 'expenses_system') {
                             <i class="fas fa-id-card me-2 text-warning"></i>Drivers
                         </a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item py-2" href="<?php echo $base_path; ?>admin/logs.php">
+                        <li><a class="dropdown-item py-2" href="<?php echo $base_path; ?>admin/activity_logs.php">
                             <i class="fas fa-history me-2 text-secondary"></i>Activity Logs
                         </a></li>
                     </ul>

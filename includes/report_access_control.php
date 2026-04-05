@@ -10,7 +10,7 @@
  * @return bool True if user has access, false otherwise
  */
 function hasReportAccess($user_role) {
-    return in_array($user_role, ['data_entry', 'verification', 'reviewer', 'report_viewer', 'administrator']);
+    return in_array($user_role, ['data_entry', 'checker', 'verification', 'reviewer', 'report_viewer', 'administrator']);
 }
 
 /**

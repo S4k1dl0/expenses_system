@@ -563,8 +563,19 @@ $(document).ready(function() {
     // Make compareAmounts global for per-receipt-deductions.js
     window.compareAmounts = compareAmounts;
     
-    // Form validation
+    // Form validation with double-submit prevention
     $('form').submit(function(e) {
+        const $form = $(this);
+        const $submitBtn = $form.find('button[type="submit"]');
+
+        // Layer 1: Prevent double-submit at frontend level
+        if ($form.data('submitting') === true) {
+            console.log('⚠️ Form already submitting, blocking duplicate submit');
+            e.preventDefault();
+            e.stopPropagation();
+            return false;
+        }
+
         let isValid = true;
         const errors = [];
         
@@ -714,6 +725,15 @@ $(document).ready(function() {
                 console.log('  Gross Amount:', grossAmount);
                 console.log('  Total Deductions:', totalDeductions);
 
+                // Layer 1: Mark form as submitting and disable button
+                currentForm.data('submitting', true);
+                $submitBtn.prop('disabled', true);
+                $submitBtn.data('original-html', $submitBtn.html());
+                $submitBtn.html('<i class="fas fa-spinner fa-spin me-1"></i>กำลังบันทึก... กรุณารอสักครู่');
+                $submitBtn.addClass('btn-secondary').removeClass('btn-primary');
+
+                console.log('✅ Form marked as submitting, button disabled');
+
                 // Submit the form
                 currentForm.off('submit').submit();
             }
@@ -723,6 +743,24 @@ $(document).ready(function() {
         return false;
 
 
+    });
+
+    // Reset form submitting state on page show (back button handling)
+    $(window).on('pageshow', function(event) {
+        if (event.originalEvent.persisted) {
+            // Page was restored from bfcache (back button)
+            console.log('Page restored from cache, resetting form state');
+            $('form').data('submitting', false);
+            $('form button[type="submit"]').each(function() {
+                const $btn = $(this);
+                const originalHtml = $btn.data('original-html');
+                if (originalHtml) {
+                    $btn.html(originalHtml);
+                }
+                $btn.prop('disabled', false);
+                $btn.addClass('btn-primary').removeClass('btn-secondary');
+            });
+        }
     });
     
     // File preview functionality

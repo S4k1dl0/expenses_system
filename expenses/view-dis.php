@@ -544,7 +544,7 @@ $activity_logs = $stmt->fetchAll();
                     </div>
                     <div class="d-flex gap-2">
                         <?php echo getStatusBadge($expense['status']); ?>
-                        <?php if (canEditExpense($expense, $user_id, $user_role)): ?>
+                        <?php if (canEditExpense($expense, $user_role, $user_id)): ?>
                             <a href="edit.php?id=<?php echo $expense['id']; ?>" class="btn btn-outline-primary">
                                 <i class="fas fa-edit me-1"></i>Edit
                             </a>
@@ -1207,7 +1207,7 @@ $activity_logs = $stmt->fetchAll();
                                 <?php
                                 // Check if user can manage status (for pending/success) or edit expense (for open/returned)
                                 $can_manage_status = canManageStatus($expense, $user_id, $user_role);
-                                $can_edit_expense = canEditExpense($expense, $user_id, $user_role);
+                                $can_edit_expense = canEditExpense($expense, $user_role, $user_id);
 
                                 // Status change validation
                                 $can_change_status = true;

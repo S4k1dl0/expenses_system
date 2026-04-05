@@ -89,7 +89,50 @@ if ($user_role === 'administrator') {
     foreach ($role_breakdown as $role) {
         $system_stats['role_breakdown'][$role['role']] = $role['count'];
     }
-    
+
+    // Pending expenses from all batches (updated to match batch_management.php)
+    // ใช้ batch_items เป็นหลัก รวมกับ legacy expenses
+    $stmt = $db->query("
+        SELECT
+            (
+                -- Count from batch_items (new system)
+                SELECT COUNT(DISTINCT e2.id) FROM batch_items bi2
+                INNER JOIN expenses e2 ON bi2.expense_id = e2.id
+                WHERE e2.status = 'pending'
+            ) + (
+                -- Count from expenses only (legacy system)
+                SELECT COUNT(DISTINCT e3.id) FROM expenses e3
+                LEFT JOIN batch_items bi3 ON e3.id = bi3.expense_id
+                WHERE e3.status = 'pending'
+                AND (e3.batch_verification_id IS NOT NULL OR e3.batch_review_id IS NOT NULL)
+                AND bi3.expense_id IS NULL
+            ) as pending_count,
+            (
+                -- Sum amount from batch_items (new system)
+                SELECT COALESCE(SUM(e2.transfer_amount), 0) FROM batch_items bi2
+                INNER JOIN expenses e2 ON bi2.expense_id = e2.id
+                WHERE e2.status = 'pending'
+            ) + (
+                -- Sum amount from expenses only (legacy system)
+                SELECT COALESCE(SUM(e3.transfer_amount), 0) FROM expenses e3
+                LEFT JOIN batch_items bi3 ON e3.id = bi3.expense_id
+                WHERE e3.status = 'pending'
+                AND (e3.batch_verification_id IS NOT NULL OR e3.batch_review_id IS NOT NULL)
+                AND bi3.expense_id IS NULL
+            ) as pending_amount,
+            (
+                -- Count affected batches
+                SELECT COUNT(DISTINCT bo.batch_id) FROM batch_operations bo
+                WHERE EXISTS (
+                    SELECT 1 FROM batch_items bi4
+                    INNER JOIN expenses e4 ON bi4.expense_id = e4.id
+                    WHERE bi4.batch_id = bo.batch_id AND e4.status = 'pending'
+                )
+            ) as affected_batches
+    ");
+    $pending_batch_stats = $stmt->fetch();
+    $system_stats['pending_batch_expenses'] = $pending_batch_stats;
+
     // Recent system activities
     $stmt = $db->prepare("
         SELECT al.*, u.full_name as user_name, e.exno 
@@ -103,19 +146,34 @@ if ($user_role === 'administrator') {
     $system_activities = $stmt->fetchAll();
 }
 
-// Pending items for verification and reviewer roles
+// Pending items for checker, verification and reviewer roles
 $pending_items = [];
-if ($user_role === 'verification') {
-    $stmt = $db->query("SELECT COUNT(*) as count FROM expenses WHERE status = 'open'");
+if ($user_role === 'checker') {
+    $stmt = $db->query("SELECT COUNT(*) as count FROM expenses WHERE status = 'open' AND is_draft = 0 AND checker_reviewed_by IS NULL");
+    $pending_items['checker_pending'] = $stmt->fetch()['count'];
+
+    // Get pending expenses for checker
+    $stmt = $db->prepare("
+        SELECT e.*, u.full_name as created_by_name
+        FROM expenses e
+        LEFT JOIN users u ON e.created_by = u.id
+        WHERE e.status = 'open' AND e.is_draft = 0 AND e.checker_reviewed_by IS NULL
+        ORDER BY e.submitted_at ASC
+        LIMIT 5
+    ");
+    $stmt->execute();
+    $pending_items['checker_list'] = $stmt->fetchAll();
+} elseif ($user_role === 'verification') {
+    $stmt = $db->query("SELECT COUNT(*) as count FROM expenses WHERE status = 'checker'");
     $pending_items['verification_pending'] = $stmt->fetch()['count'];
     
     // Get pending expenses for verification
     $stmt = $db->prepare("
-        SELECT e.*, u.full_name as created_by_name 
-        FROM expenses e 
-        LEFT JOIN users u ON e.created_by = u.id 
-        WHERE e.status = 'open' 
-        ORDER BY e.created_at ASC 
+        SELECT e.*, u.full_name as created_by_name
+        FROM expenses e
+        LEFT JOIN users u ON e.created_by = u.id
+        WHERE e.status = 'checker'
+        ORDER BY e.checker_reviewed_at ASC
         LIMIT 5
     ");
     $stmt->execute();
@@ -137,10 +195,19 @@ if ($user_role === 'verification') {
     $pending_items['review_list'] = $stmt->fetchAll();
 }
 
-// Performance metrics for verification and reviewer
+// Performance metrics for checker, verification and reviewer
 $performance_metrics = [];
-if ($user_role === 'verification' || $user_role === 'reviewer') {
-    if ($user_role === 'verification') {
+if ($user_role === 'checker' || $user_role === 'verification' || $user_role === 'reviewer') {
+    if ($user_role === 'checker') {
+        // Checker performance
+        $stmt = $db->prepare("SELECT COUNT(*) as count FROM expenses WHERE checker_reviewed_by = ?");
+        $stmt->execute([$user_id]);
+        $performance_metrics['total_processed'] = $stmt->fetch()['count'];
+
+        $stmt = $db->prepare("SELECT COUNT(*) as count FROM expenses WHERE checker_reviewed_by = ? AND DATE(checker_reviewed_at) BETWEEN ? AND ?");
+        $stmt->execute([$user_id, $this_month_start, $this_month_end]);
+        $performance_metrics['this_month_processed'] = $stmt->fetch()['count'];
+    } elseif ($user_role === 'verification') {
         // Verification performance
         $stmt = $db->prepare("SELECT COUNT(*) as count FROM expenses WHERE verification_by = ?");
         $stmt->execute([$user_id]);
@@ -319,8 +386,9 @@ try {
             </div>
         </div>
 
-        <!-- Recent Pending Items for Verification/Reviewer -->
-        <?php if (($user_role === 'verification' && !empty($pending_items['verification_list'])) ||
+        <!-- Recent Pending Items for Checker/Verification/Reviewer -->
+        <?php if (($user_role === 'checker' && !empty($pending_items['checker_list'])) ||
+                  ($user_role === 'verification' && !empty($pending_items['verification_list'])) ||
                   ($user_role === 'reviewer' && !empty($pending_items['review_list']))): ?>
         <div class="card mb-4">
             <div class="card-header">
@@ -328,13 +396,19 @@ try {
                     <i class="fas fa-clock me-1"></i>
                     Recent Pending <?php echo ucfirst($user_role); ?>
                     <span class="badge bg-warning ms-2">
-                        <?php echo $user_role === 'verification' ? count($pending_items['verification_list']) : count($pending_items['review_list']); ?>
+                        <?php
+                        if ($user_role === 'checker') echo count($pending_items['checker_list']);
+                        elseif ($user_role === 'verification') echo count($pending_items['verification_list']);
+                        else echo count($pending_items['review_list']);
+                        ?>
                     </span>
                 </h6>
             </div>
             <div class="card-body">
                 <?php
-                $pending_list = $user_role === 'verification' ? $pending_items['verification_list'] : $pending_items['review_list'];
+                if ($user_role === 'checker') $pending_list = $pending_items['checker_list'];
+                elseif ($user_role === 'verification') $pending_list = $pending_items['verification_list'];
+                else $pending_list = $pending_items['review_list'];
                 foreach ($pending_list as $item):
                 ?>
                 <div class="d-flex justify-content-between align-items-center border-bottom py-2">
@@ -359,7 +433,11 @@ try {
                             <a href="expenses/view.php?id=<?php echo $item['id']; ?>" class="btn btn-sm btn-outline-primary me-1">
                                 <i class="fas fa-eye me-1"></i>View
                             </a>
-                            <?php if ($user_role === 'verification'): ?>
+                            <?php if ($user_role === 'checker'): ?>
+                            <a href="checker/dashboard.php" class="btn btn-sm btn-warning">
+                                <i class="fas fa-user-edit me-1"></i>Check
+                            </a>
+                            <?php elseif ($user_role === 'verification'): ?>
                             <a href="expenses/multi_verification.php" class="btn btn-sm btn-warning">
                                 <i class="fas fa-check me-1"></i>Verify
                             </a>
@@ -373,9 +451,18 @@ try {
                 </div>
                 <?php endforeach; ?>
                 <div class="text-center mt-3">
-                    <a href="expenses/list.php?status=<?php echo $user_role === 'verification' ? 'open' : 'pending'; ?>"
+                    <?php if ($user_role === 'checker'): ?>
+                    <a href="expenses/list.php?status=open&is_draft=0"
                        class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-list me-1"></i>View All Pending by Items
+                        <i class="fas fa-list me-1"></i>View All Pending Items
+                    </a>
+                    <a href="checker/dashboard.php" class="btn btn-sm btn-warning">
+                        <i class="fas fa-user-edit me-1"></i>Check
+                    </a>
+                    <?php else: ?>
+                    <a href="expenses/list.php?status=<?php echo $user_role === 'verification' ? 'checker' : 'pending'; ?>"
+                       class="btn btn-outline-primary btn-sm">
+                        <i class="fas fa-list me-1"></i>View All Pending Items
                     </a>
                     <?php if ($user_role === 'verification'): ?>
                         <a href="expenses/multi_verification.php" class="btn btn-sm btn-warning">
@@ -385,6 +472,7 @@ try {
                         <a href="expenses/multi_review.php" class="btn btn-sm btn-success">
                             <i class="fas fa-clipboard-check me-1"></i>Review
                         </a>
+                    <?php endif; ?>
                     <?php endif; ?>
                 </div>
             </div>
@@ -632,10 +720,94 @@ try {
                 </div>
             </div>
         </div>
+
+        <!-- Pending Batch Expenses Alert for Admin -->
+        <?php if ($system_stats['pending_batch_expenses']['pending_count'] > 0): ?>
+        <div class="card mb-4 border-warning">
+            <div class="card-header bg-warning text-dark">
+                <h5 class="mb-0">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    Batch Management Alert
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row align-items-center">
+                    <div class="col-md-8">
+                        <h6 class="text-warning mb-2">
+                            <i class="fas fa-clock me-1"></i>
+                            <strong><?php echo number_format($system_stats['pending_batch_expenses']['pending_count']); ?></strong>
+                            รายการติดสถานะ Pending
+                        </h6>
+                        <p class="mb-2">
+                            มีรายการจำนวน <strong><?php echo number_format($system_stats['pending_batch_expenses']['pending_count']); ?></strong> รายการ
+                            มูลค่า <strong>฿<?php echo number_format($system_stats['pending_batch_expenses']['pending_amount'], 2); ?></strong>
+                            ที่ติดอยู่ในสถานะ pending หลังจากทำ batch แล้ว
+                        </p>
+                        <small class="text-muted">
+                            <i class="fas fa-info-circle me-1"></i>
+                            รายการเหล่านี้ไม่สามารถถูกนำไปทำ batch ใหม่ได้ จนกว่าจะมีการ reset สถานะกลับเป็น 'checked'
+                        </small>
+                    </div>
+                    <div class="col-md-4 text-end">
+                        <a href="admin/batch_management.php" class="btn btn-warning btn-lg">
+                            <i class="fas fa-tools me-2"></i>จัดการ Batch Reset
+                        </a>
+                        <br><small class="text-muted mt-2 d-block">คลิกเพื่อเข้าสู่หน้าจัดการ</small>
+                    </div>
+                </div>
+            </div>
+        </div>
         <?php endif; ?>
 
-        <!-- Pending Items Cards for Verification/Reviewer -->
-        <?php if ($user_role === 'verification' && isset($pending_items['verification_pending'])): ?>
+        <?php endif; ?>
+
+        <!-- Pending Items Cards for Checker/Verification/Reviewer -->
+        <?php if ($user_role === 'checker' && isset($pending_items['checker_pending'])): ?>
+        <div class="row mb-4">
+            <div class="col-12">
+                <h4><i class="fas fa-user-edit me-2"></i>Checker Dashboard</h4>
+            </div>
+        </div>
+        <div class="row mb-4">
+            <div class="col-md-4">
+                <div class="card border-warning h-100">
+                    <div class="card-body text-center">
+                        <i class="fas fa-clock fa-2x text-warning mb-2"></i>
+                        <h4 class="text-warning"><?php echo $pending_items['checker_pending']; ?></h4>
+                        <p class="text-muted mb-1">Pending Check</p>
+                        <small class="text-muted">Awaiting your review</small>
+                        <div class="mt-2">
+                            <a href="expenses/list.php?status=open&is_draft=0" class="btn btn-warning btn-sm">
+                                <i class="fas fa-eye me-1"></i>View All
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php if (isset($performance_metrics['total_processed'])): ?>
+            <div class="col-md-4">
+                <div class="card border-success h-100">
+                    <div class="card-body text-center">
+                        <i class="fas fa-check-circle fa-2x text-success mb-2"></i>
+                        <h4 class="text-success"><?php echo $performance_metrics['total_processed']; ?></h4>
+                        <p class="text-muted mb-1">Total Checked</p>
+                        <small class="text-muted">All time</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card border-info h-100">
+                    <div class="card-body text-center">
+                        <i class="fas fa-calendar-month fa-2x text-info mb-2"></i>
+                        <h4 class="text-info"><?php echo $performance_metrics['this_month_processed']; ?></h4>
+                        <p class="text-muted mb-1">This Month</p>
+                        <small class="text-muted">Checked items</small>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
+        </div>
+        <?php elseif ($user_role === 'verification' && isset($pending_items['verification_pending'])): ?>
         <div class="row mb-4">
             <div class="col-12">
                 <h4><i class="fas fa-clock me-2"></i>Verification Dashboard</h4>
@@ -1172,11 +1344,12 @@ try {
         const roleChart = new Chart(roleCtx, {
             type: 'bar',
             data: {
-                labels: ['Data Entry', 'Verification', 'Reviewer', 'Report Viewer', 'Administrator'],
+                labels: ['Data Entry', 'Checker', 'Verification', 'Reviewer', 'Report Viewer', 'Administrator'],
                 datasets: [{
                     label: 'Number of Users',
                     data: [
                         <?php echo isset($system_stats['role_breakdown']['data_entry']) ? $system_stats['role_breakdown']['data_entry'] : 0; ?>,
+                        <?php echo isset($system_stats['role_breakdown']['checker']) ? $system_stats['role_breakdown']['checker'] : 0; ?>,
                         <?php echo isset($system_stats['role_breakdown']['verification']) ? $system_stats['role_breakdown']['verification'] : 0; ?>,
                         <?php echo isset($system_stats['role_breakdown']['reviewer']) ? $system_stats['role_breakdown']['reviewer'] : 0; ?>,
                         <?php echo isset($system_stats['role_breakdown']['report_viewer']) ? $system_stats['role_breakdown']['report_viewer'] : 0; ?>,
@@ -1184,6 +1357,7 @@ try {
                     ],
                     backgroundColor: [
                         '#007bff',
+                        '#ffc107',
                         '#ffc107',
                         '#28a745',
                         '#6f42c1',

@@ -182,6 +182,31 @@ $stmt = $db->prepare("
 $stmt->execute($params);
 $expenses = $stmt->fetchAll();
 
+// Log export activity
+$export_details = [
+    'filename' => 'expenses_export_' . date('Y-m-d_H-i-s') . '.csv',
+    'record_count' => count($expenses),
+    'filters' => [
+        'search' => $search,
+        'status' => $status_filter,
+        'date_from' => $date_from,
+        'date_to' => $date_to
+    ]
+];
+
+logActivity(
+    $db,
+    $user_id,
+    'export_csv',
+    'expenses',
+    null,
+    "CSV Export: {$export_details['record_count']} records exported",
+    $_SERVER['REMOTE_ADDR'] ?? '',
+    $_SERVER['HTTP_USER_AGENT'] ?? '',
+    null,
+    $export_details
+);
+
 // Set CSV headers for Excel compatibility with Thai language
 $filename = 'expenses_export_' . date('Y-m-d_H-i-s') . '.csv';
 header('Content-Type: application/vnd.ms-excel; charset=UTF-8');

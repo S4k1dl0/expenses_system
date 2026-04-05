@@ -1,7 +1,8 @@
 <?php
 // Set memory limit and error reporting for Excel generation
-ini_set('memory_limit', '256M');
-ini_set('max_execution_time', 300);
+ini_set('memory_limit', '512M');
+ini_set('max_execution_time', 600);
+set_time_limit(600);
 
 session_start();
 require_once '../config/database.php';
@@ -27,6 +28,37 @@ if (!isset($_SESSION['user_id'])) {
 
 $user_id = $_SESSION['user_id'];
 $user_role = $_SESSION['role'];
+
+// Validate date range to prevent timeout (max 31 days)
+$date_from = $_GET['date_from'] ?? $_GET['start_date'] ?? '';
+$date_to = $_GET['date_to'] ?? $_GET['end_date'] ?? '';
+
+if (empty($date_from) || empty($date_to)) {
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!DOCTYPE html><html><head><title>Error</title></head><body>';
+    echo '<div style="max-width:600px;margin:50px auto;padding:20px;font-family:Arial,sans-serif;border:1px solid #f0ad4e;background:#fcf8e3;border-radius:5px;">';
+    echo '<h3 style="color:#8a6d3b;">⚠️ กรุณาเลือกช่วงวันที่</h3>';
+    echo '<p>การ Export Excel ต้องเลือก <strong>Date From</strong> และ <strong>Date To</strong> เพื่อป้องกันปัญหา timeout</p>';
+    echo '<p><a href="../reports/index.php" style="color:#337ab7;">← กลับไปหน้า Reports</a></p>';
+    echo '</div></body></html>';
+    exit();
+}
+
+$from_date = new DateTime($date_from);
+$to_date = new DateTime($date_to);
+$diff_days = $from_date->diff($to_date)->days;
+
+if ($diff_days > 31) {
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!DOCTYPE html><html><head><title>Error</title></head><body>';
+    echo '<div style="max-width:600px;margin:50px auto;padding:20px;font-family:Arial,sans-serif;border:1px solid #f0ad4e;background:#fcf8e3;border-radius:5px;">';
+    echo '<h3 style="color:#8a6d3b;">⚠️ ช่วงวันที่เกิน 31 วัน</h3>';
+    echo '<p>ช่วงวันที่ที่เลือก (<strong>' . $diff_days . ' วัน</strong>) เกิน 31 วัน</p>';
+    echo '<p>กรุณาลดช่วงวันที่เพื่อป้องกันปัญหา timeout</p>';
+    echo '<p><a href="../reports/index.php" style="color:#337ab7;">← กลับไปหน้า Reports</a></p>';
+    echo '</div></body></html>';
+    exit();
+}
 
 // Build WHERE clause based on role and filters
 $where_conditions = [];
@@ -180,6 +212,32 @@ $query = "
 $stmt = $db->prepare($query);
 $stmt->execute($params);
 $expenses = $stmt->fetchAll();
+
+// Log export activity
+$export_details = [
+    'filename' => 'expenses_export_' . date('Y-m-d_H-i-s') . '.xlsx',
+    'record_count' => count($expenses),
+    'filters' => [
+        'search' => $_GET['search'] ?? '',
+        'status' => $_GET['status'] ?? '',
+        'start_date' => $_GET['start_date'] ?? $_GET['date_from'] ?? '',
+        'end_date' => $_GET['end_date'] ?? $_GET['date_to'] ?? '',
+        'user_id' => $_GET['user_id'] ?? ''
+    ]
+];
+
+logActivity(
+    $db,
+    $user_id,
+    'export_excel',
+    'expenses',
+    null,
+    "Excel Export: {$export_details['record_count']} records exported",
+    $_SERVER['REMOTE_ADDR'] ?? '',
+    $_SERVER['HTTP_USER_AGENT'] ?? '',
+    null,
+    $export_details
+);
 
 // Create new Spreadsheet object
 $spreadsheet = new Spreadsheet();

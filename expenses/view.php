@@ -540,9 +540,32 @@ $activity_logs = $stmt->fetchAll();
             border: none;
         }
 
+        .modal-content {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            pointer-events: auto;
+            background-color: transparent;
+            background-clip: padding-box;
+            border: 1px solid rgba(0, 0, 0, 0.2);
+            border-radius: 0.3rem;
+            outline: 0px;
+        }
 
+        .image-viewer-content {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: grid !important;
+            justify-content: end !important;
+        }
 
-
+        .image-viewer-container {
+            position: relative;
+            height: 80vh;
+            background: transparent !important; 
+        }
 
         /* Status Management specific styling */
         .status-management-section {
@@ -605,7 +628,12 @@ $activity_logs = $stmt->fetchAll();
                     </div>
                     <div class="d-flex gap-2">
                         <?php echo getStatusBadge($expense['status']); ?>
-                        <?php if (canEditExpense($expense, $user_id, $user_role)): ?>
+                        <?php if ($expense['is_draft'] == 1): ?>
+                            <span class="badge bg-secondary">
+                                <i class="fas fa-edit me-1"></i>Draft
+                            </span>
+                        <?php endif; ?>
+                        <?php if (canEditExpense($expense, $user_role, $user_id)): ?>
                             <a href="edit.php?id=<?php echo $expense['id']; ?>" class="btn btn-outline-primary">
                                 <i class="fas fa-edit me-1"></i>Edit
                             </a>
@@ -1359,7 +1387,46 @@ $activity_logs = $stmt->fetchAll();
                                 <div class="mb-3">
                                     <strong>Current Status:</strong><br>
                                     <?php echo getStatusBadge($expense['status']); ?>
+                                    <?php if ($expense['is_draft'] == 1): ?>
+                                        <br><span class="badge bg-secondary mt-1">
+                                            <i class="fas fa-edit me-1"></i>Draft Mode
+                                        </span>
+                                    <?php endif; ?>
                                 </div>
+
+                                <!-- Checker Actions -->
+                                <?php if (canPerformCheckerActions($expense, $user_role, $user_id)): ?>
+                                <div class="mb-3">
+                                    <h6><i class="fas fa-user-edit me-1"></i>Checker Actions</h6>
+                                    <div class="d-grid gap-2">
+                                        <button type="button" class="btn btn-success" onclick="checkerApprove(<?php echo $expense['id']; ?>)">
+                                            <i class="fas fa-check me-1"></i>Approve
+                                        </button>
+                                        <button type="button" class="btn btn-warning" onclick="checkerReturn(<?php echo $expense['id']; ?>)">
+                                            <i class="fas fa-undo me-1"></i>Return for Correction
+                                        </button>
+                                    </div>
+                                </div>
+                                <?php endif; ?>
+
+                                <!-- Checker Review Information -->
+                                <?php if (!empty($expense['checker_reviewed_by'])): ?>
+                                <div class="mb-3">
+                                    <h6><i class="fas fa-user-edit me-1"></i>Checker Review</h6>
+                                    <p class="mb-1"><strong>Reviewed by:</strong>
+                                        <?php
+                                        $stmt = $db->prepare("SELECT full_name FROM users WHERE id = ?");
+                                        $stmt->execute([$expense['checker_reviewed_by']]);
+                                        $checker = $stmt->fetch();
+                                        echo htmlspecialchars($checker['full_name'] ?? 'Unknown');
+                                        ?>
+                                    </p>
+                                    <p class="mb-1"><strong>Review Date:</strong> <?php echo date('d/m/Y H:i', strtotime($expense['checker_reviewed_at'])); ?></p>
+                                    <?php if (!empty($expense['checker_comment'])): ?>
+                                    <p class="mb-0"><strong>Comment:</strong> <?php echo htmlspecialchars($expense['checker_comment']); ?></p>
+                                    <?php endif; ?>
+                                </div>
+                                <?php endif; ?>
 
                                 <!-- Rejection Information -->
                                 <?php if ($expense['status'] === 'rejected' && !empty($expense['rejection_reason'])): ?>
@@ -1406,7 +1473,7 @@ $activity_logs = $stmt->fetchAll();
                                 <?php
                                 // Check if user can manage status (for pending/success) or edit expense (for open/returned)
                                 $can_manage_status = canManageStatus($expense, $user_id, $user_role);
-                                $can_edit_expense = canEditExpense($expense, $user_id, $user_role);
+                                $can_edit_expense = canEditExpense($expense, $user_role, $user_id);
 
                                 // Status change validation
                                 $can_change_status = true;
@@ -1417,21 +1484,10 @@ $activity_logs = $stmt->fetchAll();
                                     // Administrator can always change status (full override)
                                     $can_change_status = true;
                                     $validation_errors = []; // No validation errors for admin
-                                } elseif ($user_role === 'verification' && $expense['status'] === 'open') {
-                                    if (empty($expense['verification_transfer_no'])) {
-                                        $validation_errors[] = 'Verification transfer number is required';
-                                        $can_change_status = false;
-                                    }
-                                    // Check if verification slip exists (either individual or batch)
-                                    $has_verification_slip = !empty($expense['verification_slip_image']) || !empty($batch_verification_slip);
-                                    if (!$has_verification_slip) {
-                                        $validation_errors[] = 'Please submit verification documents first';
-                                        $can_change_status = false;
-                                    }
-                                    if (empty($expense['verification_amount'])) {
-                                        $validation_errors[] = 'Verification amount is required';
-                                        $can_change_status = false;
-                                    }
+                                } elseif ($user_role === 'verification' && $expense['status'] === 'checker') {
+                                    // For verification role checking from 'checker' status, no additional requirements needed
+                                    // They can approve (change to 'checked') or reject directly
+                                    $can_change_status = true;
                                 } elseif ($user_role === 'reviewer' && $expense['status'] === 'pending') {
                                     if (empty($expense['reviewer_transfer_no'])) {
                                         $validation_errors[] = 'Review transfer number is required';
@@ -1460,8 +1516,8 @@ $activity_logs = $stmt->fetchAll();
                                 $possible_statuses = [];
                                 $show_reset_pending = false;
 
-                                if ($user_role === 'verification' && $expense['status'] === 'open') {
-                                    $possible_statuses[] = 'pending';
+                                if ($user_role === 'verification' && $expense['status'] === 'checker') {
+                                    $possible_statuses[] = 'checked';
                                 } elseif ($user_role === 'verification' && $expense['status'] === 'pending') {
                                     // Verification can reset pending back to open for corrections
                                     $show_reset_pending = true;
@@ -1472,7 +1528,7 @@ $activity_logs = $stmt->fetchAll();
                                 } elseif ($user_role === 'reviewer' && $expense['status'] === 'pending') {
                                     $possible_statuses[] = 'success';
                                 } elseif ($user_role === 'administrator') {
-                                    $all_statuses = ['open', 'pending', 'success'];
+                                    $all_statuses = ['open', 'checker', 'checked', 'pending', 'success'];
                                     $possible_statuses = array_filter($all_statuses, function($status) use ($expense) {
                                         return $status !== $expense['status'];
                                     });
@@ -1636,7 +1692,7 @@ $activity_logs = $stmt->fetchAll();
                                     <?php endif; ?>
 
                                     <!-- Check Button (for verification role) -->
-                                    <?php if ($user_role === 'verification' && $expense['status'] === 'open'): ?>
+                                    <?php if ($user_role === 'verification' && $expense['status'] === 'checker'): ?>
                                     <div class="card mb-3 border-info">
                                         <div class="card-header bg-info text-white">
                                             <h6 class="mb-0"><i class="fas fa-check-circle me-1"></i>Check Expense</h6>
@@ -1644,7 +1700,7 @@ $activity_logs = $stmt->fetchAll();
                                         <div class="card-body">
                                             <p class="mb-3">
                                                 <i class="fas fa-info-circle text-info me-2"></i>
-                                                ตรวจสอบความถูกต้องของรายการก่อนดำเนินการต่อ
+                                                ตรวจสอบความถูกต้องของรายการจากสถานะ Checker เพื่อปรับเป็น Checked
                                             </p>
 
                                             <form id="check_form">
@@ -2035,7 +2091,7 @@ $activity_logs = $stmt->fetchAll();
                                     <?php endif; ?>
 
                                     <!-- Reject/Return Actions -->
-                                    <?php if (($user_role === 'verification' && $expense['status'] === 'open') ||
+                                    <?php if (($user_role === 'verification' && $expense['status'] === 'checker') ||
                                               ($user_role === 'reviewer' && $expense['status'] === 'pending') ||
                                               $user_role === 'administrator'): ?>
                                     <div class="mb-3">
@@ -2091,6 +2147,8 @@ $activity_logs = $stmt->fetchAll();
                                             <?php if ($user_role === 'administrator'): ?>
                                                 <!-- Admin can change to any status -->
                                                 <option value="open">Open</option>
+                                                <option value="checker">Checker</option>
+                                                <option value="checked">Checked</option>
                                                 <option value="pending">Pending</option>
                                                 <option value="success">Success</option>
                                                 <option value="rejected">Rejected</option>
@@ -2639,8 +2697,29 @@ $activity_logs = $stmt->fetchAll();
 
             // Admin functions
             window.resetWorkflow = function() {
-                if (confirmAdminAction('Reset Workflow', 'This will reset the expense status to Open and clear verification/review data.')) {
-                    changeStatusWithAdmin('open', 'Admin: Reset workflow to Open status');
+                if (confirmAdminAction('Reset Workflow', 'This will reset the expense status to Open and clear ALL verification/review data.')) {
+                    const comment = prompt('Optional comment for workflow reset:') || 'Admin: Reset workflow to Open status';
+
+                    $.ajax({
+                        url: '../api/reset_workflow.php',
+                        method: 'POST',
+                        data: {
+                            expense_id: <?php echo $expense['id']; ?>,
+                            comment: comment
+                        },
+                        success: function(response) {
+                            if (response.success) {
+                                alert('Workflow reset successfully! All verification and review data has been cleared.');
+                                location.reload();
+                            } else {
+                                alert('Error: ' + response.error);
+                            }
+                        },
+                        error: function(xhr) {
+                            const response = xhr.responseJSON || {};
+                            alert('Error: ' + (response.error || 'Unknown error occurred'));
+                        }
+                    });
                 }
             };
 
@@ -2887,6 +2966,65 @@ $activity_logs = $stmt->fetchAll();
                 }
             };
         });
+
+
+
+        // Checker approve function
+        function checkerApprove(expenseId) {
+            const comment = prompt('Optional comment for approval:');
+            if (comment === null) return; // User cancelled
+
+            $.ajax({
+                url: '../api/checker_approve.php',
+                type: 'POST',
+                data: {
+                    expense_id: expenseId,
+                    comment: comment
+                },
+                dataType: 'json',
+                success: function(response) {
+                    if (response.success) {
+                        alert('Expense approved successfully!');
+                        location.reload();
+                    } else {
+                        alert('Error: ' + response.error);
+                    }
+                },
+                error: function(xhr, status, error) {
+                    alert('Error approving expense: ' + error);
+                }
+            });
+        }
+
+        // Checker return function
+        function checkerReturn(expenseId) {
+            const comment = prompt('Please provide a reason for returning this expense:');
+            if (!comment || comment.trim() === '') {
+                alert('Comment is required when returning an expense.');
+                return;
+            }
+
+            $.ajax({
+                url: '../api/checker_return.php',
+                type: 'POST',
+                data: {
+                    expense_id: expenseId,
+                    comment: comment
+                },
+                dataType: 'json',
+                success: function(response) {
+                    if (response.success) {
+                        alert('Expense returned for correction successfully!');
+                        location.reload();
+                    } else {
+                        alert('Error: ' + response.error);
+                    }
+                },
+                error: function(xhr, status, error) {
+                    alert('Error returning expense: ' + error);
+                }
+            });
+        }
     </script>
 </body>
 </html>

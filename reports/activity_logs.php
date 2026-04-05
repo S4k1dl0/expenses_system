@@ -177,11 +177,21 @@ if ($user['role'] === 'administrator') {
                         <label for="action_filter" class="form-label">Action</label>
                         <select class="form-select" id="action_filter" name="action_filter">
                             <option value="">All Actions</option>
-                            <?php foreach ($actions as $action): ?>
-                                <option value="<?php echo $action; ?>" <?php echo $action_filter === $action ? 'selected' : ''; ?>>
-                                    <?php echo ucfirst(str_replace('_', ' ', $action)); ?>
-                                </option>
-                            <?php endforeach; ?>
+                            <optgroup label="Export Actions">
+                                <option value="export_csv" <?php echo $action_filter === 'export_csv' ? 'selected' : ''; ?>>📄 CSV Export</option>
+                                <option value="export_excel" <?php echo $action_filter === 'export_excel' ? 'selected' : ''; ?>>📊 Excel Export</option>
+                                <option value="export_csv_per_receipt" <?php echo $action_filter === 'export_csv_per_receipt' ? 'selected' : ''; ?>>🧾 CSV Per Receipt</option>
+                                <option value="export_excel_per_receipt" <?php echo $action_filter === 'export_excel_per_receipt' ? 'selected' : ''; ?>>📋 Excel Per Receipt</option>
+                            </optgroup>
+                            <optgroup label="Other Actions">
+                                <?php foreach ($actions as $action): ?>
+                                    <?php if (!in_array($action, ['export_csv', 'export_excel', 'export_csv_per_receipt', 'export_excel_per_receipt'])): ?>
+                                        <option value="<?php echo $action; ?>" <?php echo $action_filter === $action ? 'selected' : ''; ?>>
+                                            <?php echo ucfirst(str_replace('_', ' ', $action)); ?>
+                                        </option>
+                                    <?php endif; ?>
+                                <?php endforeach; ?>
+                            </optgroup>
                         </select>
                     </div>
                     
@@ -233,6 +243,17 @@ if ($user['role'] === 'administrator') {
                 </h5>
                 
                 <div>
+                    <?php if ($user['role'] === 'administrator'): ?>
+                        <a href="?action_filter=export_csv" class="btn btn-outline-primary btn-sm me-1" title="Show CSV Exports">
+                            <i class="fas fa-file-csv me-1"></i>CSV
+                        </a>
+                        <a href="?action_filter=export_excel" class="btn btn-outline-success btn-sm me-1" title="Show Excel Exports">
+                            <i class="fas fa-file-excel me-1"></i>Excel
+                        </a>
+                        <a href="?" class="btn btn-outline-info btn-sm me-2" title="Show All Export Activities">
+                            <i class="fas fa-download me-1"></i>All Exports
+                        </a>
+                    <?php endif; ?>
                     <a href="index.php" class="btn btn-outline-secondary btn-sm">
                         <i class="fas fa-arrow-left me-1"></i>Back to Reports
                     </a>
@@ -281,16 +302,68 @@ if ($user['role'] === 'administrator') {
                                         <?php endif; ?>
 
                                         <td>
-                                            <span class="badge bg-<?php
-                                                echo $activity['action_type'] === 'create' ? 'success' :
-                                                    ($activity['action_type'] === 'update' ? 'warning' :
-                                                    ($activity['action_type'] === 'delete' ? 'danger' : 'info'));
-                                            ?>">
-                                                <i class="fas fa-<?php
-                                                    echo $activity['action_type'] === 'create' ? 'plus' :
-                                                        ($activity['action_type'] === 'update' ? 'edit' :
-                                                        ($activity['action_type'] === 'delete' ? 'trash' : 'info'));
-                                                ?> me-1"></i>
+                                            <?php
+                                            // Determine badge color and icon based on action type
+                                            $badge_color = 'info';
+                                            $icon = 'info';
+
+                                            switch($activity['action_type']) {
+                                                case 'create':
+                                                case 'create_draft':
+                                                case 'submit':
+                                                    $badge_color = 'success';
+                                                    $icon = 'plus';
+                                                    break;
+                                                case 'update':
+                                                case 'status_change':
+                                                    $badge_color = 'warning';
+                                                    $icon = 'edit';
+                                                    break;
+                                                case 'delete':
+                                                    $badge_color = 'danger';
+                                                    $icon = 'trash';
+                                                    break;
+                                                case 'export_csv':
+                                                    $badge_color = 'primary';
+                                                    $icon = 'file-csv';
+                                                    break;
+                                                case 'export_excel':
+                                                    $badge_color = 'success';
+                                                    $icon = 'file-excel';
+                                                    break;
+                                                case 'export_csv_per_receipt':
+                                                    $badge_color = 'info';
+                                                    $icon = 'receipt';
+                                                    break;
+                                                case 'export_excel_per_receipt':
+                                                    $badge_color = 'dark';
+                                                    $icon = 'file-invoice';
+                                                    break;
+                                                case 'login':
+                                                    $badge_color = 'secondary';
+                                                    $icon = 'sign-in-alt';
+                                                    break;
+                                                case 'logout':
+                                                    $badge_color = 'secondary';
+                                                    $icon = 'sign-out-alt';
+                                                    break;
+                                                case 'checker_approve':
+                                                case 'checker_return':
+                                                    $badge_color = 'warning';
+                                                    $icon = 'check-circle';
+                                                    break;
+                                                case 'batch_verification':
+                                                case 'batch_review':
+                                                    $badge_color = 'info';
+                                                    $icon = 'tasks';
+                                                    break;
+                                                default:
+                                                    $badge_color = 'secondary';
+                                                    $icon = 'info';
+                                            }
+                                            ?>
+                                            <span class="badge bg-<?php echo $badge_color; ?>">
+                                                <i class="fas fa-<?php echo $icon; ?> me-1"></i>
                                                 <?php echo ucfirst(str_replace('_', ' ', $activity['action_type'])); ?>
                                             </span>
                                         </td>
@@ -302,9 +375,58 @@ if ($user['role'] === 'administrator') {
                                         </td>
 
                                         <td>
-                                            <div class="text-truncate" style="max-width: 300px;" title="<?php echo htmlspecialchars($activity['description'] ?? 'N/A'); ?>">
-                                                <?php echo htmlspecialchars($activity['description'] ?? 'N/A'); ?>
-                                            </div>
+                                            <?php if (strpos($activity['action_type'], 'export_') === 0 && !empty($activity['new_values'])): ?>
+                                                <?php
+                                                $export_details = json_decode($activity['new_values'], true);
+                                                ?>
+                                                <div class="mb-1">
+                                                    <strong><?php echo htmlspecialchars($activity['description'] ?? 'Export'); ?></strong>
+                                                </div>
+                                                <?php if ($export_details): ?>
+                                                <div class="small text-muted">
+                                                    <?php if (isset($export_details['filename'])): ?>
+                                                        <div><i class="fas fa-file me-1"></i><?php echo htmlspecialchars($export_details['filename']); ?></div>
+                                                    <?php endif; ?>
+
+                                                    <?php if (isset($export_details['record_count'])): ?>
+                                                        <div><i class="fas fa-database me-1"></i><?php echo number_format($export_details['record_count']); ?> records</div>
+                                                    <?php endif; ?>
+
+                                                    <?php if (isset($export_details['expense_count'])): ?>
+                                                        <div><i class="fas fa-money-bill me-1"></i><?php echo number_format($export_details['expense_count']); ?> expenses</div>
+                                                    <?php endif; ?>
+
+                                                    <?php if (isset($export_details['receipt_count'])): ?>
+                                                        <div><i class="fas fa-receipt me-1"></i><?php echo number_format($export_details['receipt_count']); ?> receipts</div>
+                                                    <?php endif; ?>
+
+                                                    <?php if (isset($export_details['filters']) && !empty(array_filter($export_details['filters']))): ?>
+                                                        <?php
+                                                        $active_filters = array_filter($export_details['filters']);
+                                                        if (!empty($active_filters)): ?>
+                                                            <div class="mt-1">
+                                                                <i class="fas fa-filter me-1"></i>
+                                                                <small class="badge bg-light text-dark">
+                                                                    <?php
+                                                                    $filter_strings = [];
+                                                                    foreach ($active_filters as $key => $value) {
+                                                                        if (!empty($value)) {
+                                                                            $filter_strings[] = ucfirst($key) . ': ' . $value;
+                                                                        }
+                                                                    }
+                                                                    echo htmlspecialchars(implode(', ', $filter_strings));
+                                                                    ?>
+                                                                </small>
+                                                            </div>
+                                                        <?php endif; ?>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <?php endif; ?>
+                                            <?php else: ?>
+                                                <div class="text-truncate" style="max-width: 300px;" title="<?php echo htmlspecialchars($activity['description'] ?? 'N/A'); ?>">
+                                                    <?php echo htmlspecialchars($activity['description'] ?? 'N/A'); ?>
+                                                </div>
+                                            <?php endif; ?>
                                         </td>
 
                                         <td>

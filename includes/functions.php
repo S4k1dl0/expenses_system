@@ -13,40 +13,100 @@ function hasRole($required_role, $user_role = null) {
     
     $roles = [
         'data_entry' => 1,
-        'verification' => 2,
-        'reviewer' => 3,
-        'report_viewer' => 4,
-        'administrator' => 5
+        'checker' => 2,
+        'verification' => 3,
+        'reviewer' => 4,
+        'report_viewer' => 5,
+        'administrator' => 6
     ];
     
     return ($roles[$user_role] ?? 0) >= ($roles[$required_role] ?? 0);
 }
 
 /**
- * Check if user can edit expense based on role and ownership
+ * Check if expense can be edited (draft mode or admin override)
  */
-function canEditExpense($expense, $user_id, $user_role) {
-    // Administrators can edit anything (full access)
-    if ($user_role === 'administrator') {
+function canEditExpense($expense, $user_role, $user_id) {
+    // Administrator can edit draft expenses only
+    if ($user_role === 'administrator' && $expense['is_draft'] == 1) {
         return true;
     }
 
-    // Data entry users can only edit their own open or returned records
-    if ($user_role === 'data_entry') {
-        return isset($expense['created_by']) && $expense['created_by'] == $user_id && in_array($expense['status'], ['open', 'returned']);
+    // Data entry can edit their own draft expenses
+    if ($user_role === 'data_entry' && $expense['created_by'] == $user_id && $expense['is_draft'] == 1) {
+        return true;
     }
 
-    // Verification and reviewer roles can only edit open and returned records
-    if ($user_role === 'verification' || $user_role === 'reviewer') {
-        return in_array($expense['status'], ['open', 'returned']);
+    // Checker CANNOT edit expenses - they can only approve/return via checker actions
+
+    // Verification can edit expenses in 'checker' status
+    if ($user_role === 'verification' && $expense['status'] === 'checker') {
+        return true;
     }
 
-    // Report viewer cannot edit anything
-    if ($user_role === 'report_viewer') {
-        return false;
+    // Reviewer can edit expenses in 'checked' or 'pending' status
+    if ($user_role === 'reviewer' && in_array($expense['status'], ['checked', 'pending'])) {
+        return true;
     }
 
     return false;
+}
+
+/**
+ * Check if expense can be submitted (from draft to checker review)
+ */
+function canSubmitExpense($expense, $user_role, $user_id) {
+    // Administrator can submit any draft expense
+    if ($user_role === 'administrator') {
+        return $expense['is_draft'] == 1 && $expense['status'] === 'open';
+    }
+
+    return $user_role === 'data_entry'
+        && $expense['created_by'] == $user_id
+        && $expense['is_draft'] == 1
+        && $expense['status'] === 'open';
+}
+
+/**
+ * Check if user can perform checker actions (approve/return)
+ */
+function canPerformCheckerActions($expense, $user_role, $user_id) {
+    // Administrator can perform checker actions on any submitted expense
+    if ($user_role === 'administrator') {
+        return $expense['status'] === 'open' && $expense['is_draft'] == 0;
+    }
+
+    // Checker can perform actions on submitted expenses that haven't been reviewed
+    return $user_role === 'checker'
+        && $expense['status'] === 'open'
+        && $expense['is_draft'] == 0
+        && empty($expense['checker_reviewed_by']);
+}
+
+/**
+ * Check if user can perform verification actions
+ */
+function canPerformVerificationActions($expense, $user_role, $user_id) {
+    // Administrator can perform verification actions on checker-approved expenses
+    if ($user_role === 'administrator') {
+        return $expense['status'] === 'checker';
+    }
+
+    // Verification can perform actions on checker-approved expenses
+    return $user_role === 'verification' && $expense['status'] === 'checker';
+}
+
+/**
+ * Check if user can perform reviewer actions
+ */
+function canPerformReviewerActions($expense, $user_role, $user_id) {
+    // Administrator can perform reviewer actions on pending expenses
+    if ($user_role === 'administrator') {
+        return $expense['status'] === 'pending';
+    }
+
+    // Reviewer can perform actions on pending expenses
+    return $user_role === 'reviewer' && $expense['status'] === 'pending';
 }
 
 /**
@@ -58,8 +118,8 @@ function canManageStatus($expense, $user_id, $user_role) {
         return true;
     }
 
-    // Verification role can manage open and pending status
-    if ($user_role === 'verification' && in_array($expense['status'], ['open', 'pending'])) {
+    // Verification role can manage checker and pending status
+    if ($user_role === 'verification' && in_array($expense['status'], ['checker', 'pending'])) {
         return true;
     }
 
@@ -85,8 +145,12 @@ function canChangeStatus($from_status, $to_status, $user_role) {
             'returned' => ['open'], // Can resubmit returned expenses
             'rejected' => ['open']  // Can resubmit rejected expenses
         ],
+        'checker' => [
+            'open' => ['checker', 'rejected', 'returned'] // Can approve to checker status, reject, or return
+        ],
         'verification' => [
-            'open' => ['pending', 'rejected', 'returned'] // Can approve, reject, or return
+            'checker' => ['checked', 'rejected', 'returned'], // Can approve checked status, reject, or return
+            'checked' => ['pending'] // Can batch process to pending
         ],
         'reviewer' => [
             'pending' => ['success', 'rejected', 'returned'] // Can approve, reject, or return
@@ -95,11 +159,13 @@ function canChangeStatus($from_status, $to_status, $user_role) {
             // No status change permissions - read only
         ],
         'administrator' => [
-            'open' => ['pending', 'success', 'rejected', 'returned'],
-            'pending' => ['open', 'success', 'rejected', 'returned'],
-            'success' => ['open', 'pending', 'rejected', 'returned'],
-            'rejected' => ['open', 'pending', 'success', 'returned'],
-            'returned' => ['open', 'pending', 'success', 'rejected']
+            'open' => ['checker', 'checked', 'pending', 'success', 'rejected', 'returned'],
+            'checker' => ['open', 'checked', 'pending', 'success', 'rejected', 'returned'],
+            'checked' => ['open', 'checker', 'pending', 'success', 'rejected', 'returned'],
+            'pending' => ['open', 'checker', 'checked', 'success', 'rejected', 'returned'],
+            'success' => ['open', 'checker', 'checked', 'pending', 'rejected', 'returned'],
+            'rejected' => ['open', 'checker', 'checked', 'pending', 'success', 'returned'],
+            'returned' => ['open', 'checker', 'checked', 'pending', 'success', 'rejected']
         ]
     ];
 
@@ -151,21 +217,22 @@ function logActivity($db, $user_id, $action_type, $table_name = null, $record_id
 }
 
 /**
- * Generate next expense number
+ * Generate next expense number based on job_open_date
  */
-function generateExpenseNumber($db) {
-    $today = date('Y-m-d');
-    $date_prefix = date('Ymd');
+function generateExpenseNumber($db, $job_open_date = null) {
+    // Use provided job_open_date or default to today
+    $target_date = $job_open_date ? date('Y-m-d', strtotime($job_open_date)) : date('Y-m-d');
+    $date_prefix = date('Ymd', strtotime($target_date));
 
     // Try to generate unique expense number (max 100 attempts)
     for ($attempt = 1; $attempt <= 100; $attempt++) {
-        // Get the last sequence number for today
+        // Get the last sequence number for the target date (based on job_open_date)
         $stmt = $db->prepare("
             SELECT MAX(CAST(sequence AS UNSIGNED)) as max_sequence
             FROM expenses
-            WHERE DATE(created_at) = ?
+            WHERE DATE(job_open_date) = ?
         ");
-        $stmt->execute([$today]);
+        $stmt->execute([$target_date]);
         $result = $stmt->fetch();
 
         $next_sequence = ($result['max_sequence'] ?? 0) + $attempt;
@@ -326,6 +393,51 @@ function generateCSRFToken() {
  */
 function verifyCSRFToken($token) {
     return isset($_SESSION['csrf_token']) && hash_equals($_SESSION['csrf_token'], $token);
+}
+
+/**
+ * Generate unique submission token for form (Layer 2: Idempotency Key)
+ * Each token can only be used once to prevent double submission
+ */
+function generateSubmissionToken() {
+    $token = bin2hex(random_bytes(32));
+
+    // Initialize submission tokens array if not exists
+    if (!isset($_SESSION['submission_tokens'])) {
+        $_SESSION['submission_tokens'] = [];
+    }
+
+    // Clean up old tokens (older than 1 hour)
+    $now = time();
+    foreach ($_SESSION['submission_tokens'] as $t => $created_at) {
+        if ($now - $created_at > 3600) {
+            unset($_SESSION['submission_tokens'][$t]);
+        }
+    }
+
+    // Store new token with timestamp
+    $_SESSION['submission_tokens'][$token] = $now;
+
+    return $token;
+}
+
+/**
+ * Verify and consume submission token (one-time use)
+ * Returns true if token is valid and marks it as used
+ */
+function verifySubmissionToken($token) {
+    if (empty($token)) {
+        return false;
+    }
+
+    if (!isset($_SESSION['submission_tokens'][$token])) {
+        return false;
+    }
+
+    // Token exists - remove it so it can't be used again
+    unset($_SESSION['submission_tokens'][$token]);
+
+    return true;
 }
 
 /**

@@ -214,10 +214,12 @@ if ($user_role !== 'data_entry') {
                             <select class="form-select" id="status" name="status">
                                 <option value="">All Statuses</option>
                                 <option value="open" <?php echo $status_filter === 'open' ? 'selected' : ''; ?>>Open</option>
+                                <option value="checker" <?php echo $status_filter === 'checker' ? 'selected' : ''; ?>>Checker</option>
                                 <option value="checked" <?php echo $status_filter === 'checked' ? 'selected' : ''; ?>>Checked</option>
                                 <option value="pending" <?php echo $status_filter === 'pending' ? 'selected' : ''; ?>>Pending</option>
                                 <option value="success" <?php echo $status_filter === 'success' ? 'selected' : ''; ?>>Approved</option>
                                 <option value="rejected" <?php echo $status_filter === 'rejected' ? 'selected' : ''; ?>>Rejected</option>
+                                <option value="returned" <?php echo $status_filter === 'returned' ? 'selected' : ''; ?>>Returned</option>
                             </select>
                         </div>
                         <?php if ($user_role !== 'data_entry'): ?>
@@ -642,5 +644,227 @@ if ($user_role !== 'data_entry') {
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+
+    <!-- Duplicate Check Modal -->
+    <div class="modal fade" id="duplicateWarningModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title"><i class="fas fa-exclamation-triangle me-2"></i>พบรายการซ้ำ - ไม่สามารถดาวน์โหลดได้</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-danger">
+                        <strong>⚠️ ไม่สามารถดาวน์โหลดได้!</strong><br>
+                        พบ receipt_number หรือ transfer_no ที่ตรงกับ Expense No. รายการอื่น
+                    </div>
+                    <div id="duplicateList" class="table-responsive">
+                        <!-- Duplicate list will be populated here -->
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ปิด</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Status Warning Modal (Not Checker) -->
+    <div class="modal fade" id="statusWarningModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-warning">
+                    <h5 class="modal-title"><i class="fas fa-info-circle me-2"></i>แจ้งเตือน</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-warning mb-3">
+                        <strong>⚠️ คุณไม่ได้เลือก Status เป็น "Checker"</strong><br>
+                        รายงานที่ดาวน์โหลดอาจรวมข้อมูลที่ยังไม่ผ่านการตรวจสอบ
+                    </div>
+                    <p>คุณต้องการดาวน์โหลดต่อหรือไม่?</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                    <button type="button" class="btn btn-primary" id="confirmDownloadBtn">
+                        <i class="fas fa-download me-1"></i>ดาวน์โหลดต่อ
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Date Range Warning Modal for Excel Per Receipt -->
+    <div class="modal fade" id="dateRangeWarningModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-warning text-dark">
+                    <h5 class="modal-title"><i class="fas fa-calendar-alt me-2"></i>กรุณาเลือกช่วงวันที่</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-warning">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        <strong>การ Export Excel (Per Receipt) ต้องเลือกช่วงวันที่ไม่เกิน 31 วัน</strong>
+                    </div>
+                    <p>เพื่อป้องกันปัญหา timeout กรุณา:</p>
+                    <ul>
+                        <li>เลือก <strong>Date From</strong> และ <strong>Date To</strong></li>
+                        <li>ช่วงวันที่ไม่เกิน <strong>31 วัน</strong></li>
+                    </ul>
+                    <p id="dateRangeMessage" class="text-danger"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ปิด</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    $(document).ready(function() {
+        let pendingDownloadUrl = null;
+
+        // Intercept all export links for Report Viewer
+        const userRole = '<?php echo $user_role; ?>';
+
+        // Excel Per Receipt validation - apply to ALL roles
+        $(document).on('click', 'a[href*="export_excel_per_receipt"]', function(e) {
+            e.preventDefault();
+            const downloadUrl = $(this).attr('href');
+
+            // Check date range
+            const dateFrom = $('#date_from').val();
+            const dateTo = $('#date_to').val();
+
+            if (!dateFrom || !dateTo) {
+                $('#dateRangeMessage').text('กรุณาเลือกวันที่เริ่มต้นและสิ้นสุด');
+                $('#dateRangeWarningModal').modal('show');
+                return;
+            }
+
+            // Calculate days difference
+            const fromDate = new Date(dateFrom);
+            const toDate = new Date(dateTo);
+            const diffTime = Math.abs(toDate - fromDate);
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+            if (diffDays > 31) {
+                $('#dateRangeMessage').text('ช่วงวันที่ที่เลือก (' + diffDays + ' วัน) เกิน 31 วัน กรุณาลดช่วงวันที่');
+                $('#dateRangeWarningModal').modal('show');
+                return;
+            }
+
+            // Date range OK - check if report_viewer needs additional validation
+            if (userRole === 'report_viewer') {
+                validateBeforeDownload(downloadUrl);
+            } else {
+                window.location.href = downloadUrl;
+            }
+        });
+
+        // Only apply duplicate/status validation for report_viewer role
+        if (userRole === 'report_viewer') {
+            // Intercept export links (except excel_per_receipt which is handled above)
+            $(document).on('click', 'a[href*="export_csv"], a[href*="export_excel"]:not([href*="export_excel_per_receipt"])', function(e) {
+                e.preventDefault();
+                const downloadUrl = $(this).attr('href');
+                validateBeforeDownload(downloadUrl);
+            });
+        }
+
+        function validateBeforeDownload(url) {
+            // Get current filter parameters
+            const currentParams = new URLSearchParams(window.location.search);
+            const apiUrl = '../api/check_report_duplicates.php?' + currentParams.toString();
+
+            // Show loading
+            const $btn = event.target.closest('a');
+            const originalHtml = $btn.innerHTML;
+            $btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+
+            $.ajax({
+                url: apiUrl,
+                method: 'GET',
+                dataType: 'json',
+                success: function(response) {
+                    $btn.innerHTML = originalHtml;
+
+                    if (!response.success) {
+                        alert('เกิดข้อผิดพลาด: ' + response.error);
+                        return;
+                    }
+
+                    // Check 1: If BLOCKING duplicates found - BLOCK download
+                    // (duplicates where NEITHER source NOR matched has status = 'rejected')
+                    if (response.hasBlockingDuplicates) {
+                        showDuplicateWarning(response.blockingDuplicates);
+                        return;
+                    }
+
+                    // Check 2: If status is not 'checker' - Show warning but allow download
+                    if (!response.isCheckerStatus) {
+                        pendingDownloadUrl = url;
+                        $('#statusWarningModal').modal('show');
+                        return;
+                    }
+
+                    // All checks passed - proceed with download
+                    window.location.href = url;
+                },
+                error: function(xhr, status, error) {
+                    $btn.innerHTML = originalHtml;
+                    alert('เกิดข้อผิดพลาดในการตรวจสอบ: ' + error);
+                }
+            });
+        }
+
+        function showDuplicateWarning(duplicates) {
+            let tableHtml = '<table class="table table-striped table-sm">';
+            tableHtml += '<thead><tr><th>Expense No.</th><th>Status</th><th>ประเภท</th><th>ค่าที่ซ้ำ</th><th>ตรงกับ Expense No.</th><th>Status (Matched)</th></tr></thead>';
+            tableHtml += '<tbody>';
+
+            duplicates.forEach(function(dup) {
+                tableHtml += '<tr>';
+                tableHtml += '<td><strong>' + dup.source_exno + '</strong></td>';
+                tableHtml += '<td>' + getStatusBadge(dup.source_status) + '</td>';
+                tableHtml += '<td><span class="badge bg-' + (dup.duplicate_type === 'receipt_number' ? 'info' : 'warning') + '">' + dup.duplicate_type + '</span></td>';
+                tableHtml += '<td>' + dup.duplicate_value + '</td>';
+                tableHtml += '<td><span class="text-danger">' + dup.matched_exno + '</span></td>';
+                tableHtml += '<td>' + getStatusBadge(dup.matched_status) + '</td>';
+                tableHtml += '</tr>';
+            });
+
+            tableHtml += '</tbody></table>';
+            tableHtml += '<div class="alert alert-info mt-2"><strong>วิธีแก้ไข:</strong> กรุณาตรวจสอบและแก้ไขรายการที่มี receipt_number หรือ transfer_no ซ้ำกับ Expense No. อื่นก่อนดาวน์โหลด</div>';
+            tableHtml += '<div class="alert alert-secondary mt-2"><strong>หมายเหตุ:</strong> ถ้ารายการใดรายการหนึ่งมี Status เป็น "Rejected" จะสามารถดาวน์โหลดได้</div>';
+
+            $('#duplicateList').html(tableHtml);
+            $('#duplicateWarningModal').modal('show');
+        }
+
+        function getStatusBadge(status) {
+            const statusMap = {
+                'open': '<span class="badge bg-info">Open</span>',
+                'checker': '<span class="badge bg-secondary">Checker</span>',
+                'checked': '<span class="badge bg-primary">Checked</span>',
+                'pending': '<span class="badge bg-warning">Pending</span>',
+                'success': '<span class="badge bg-success">Approved</span>',
+                'rejected': '<span class="badge bg-danger">Rejected</span>',
+                'returned': '<span class="badge bg-dark">Returned</span>'
+            };
+            return statusMap[status] || '<span class="badge bg-secondary">' + status + '</span>';
+        }
+
+        // Handle confirm download button
+        $('#confirmDownloadBtn').on('click', function() {
+            $('#statusWarningModal').modal('hide');
+            if (pendingDownloadUrl) {
+                window.location.href = pendingDownloadUrl;
+                pendingDownloadUrl = null;
+            }
+        });
+    });
+    </script>
 </body>
 </html>

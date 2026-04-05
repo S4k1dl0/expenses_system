@@ -73,10 +73,10 @@ try {
             foreach ($batch_items as $item) {
                 // Update expense status
                 $stmt = $db->prepare("
-                    UPDATE expenses 
-                    SET status = ?, 
-                        reviewer_by = ?, 
-                        review_date = NOW(),
+                    UPDATE expenses
+                    SET status = ?,
+                        reviewer_by = ?,
+                        reviewer_date = NOW(),
                         reviewer_batch_id = ?,
                         review_comment = ?
                     WHERE id = ?
@@ -122,10 +122,10 @@ try {
             foreach ($batch_items as $item) {
                 // Update expense status
                 $stmt = $db->prepare("
-                    UPDATE expenses 
-                    SET status = ?, 
-                        reviewer_by = ?, 
-                        review_date = NOW(),
+                    UPDATE expenses
+                    SET status = ?,
+                        reviewer_by = ?,
+                        reviewer_date = NOW(),
                         reviewer_batch_id = ?,
                         review_comment = ?,
                         rejection_reason = ?,

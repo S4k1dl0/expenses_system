@@ -52,9 +52,9 @@ try {
     
     $current_status = $expense['status'];
     
-    // Check if expense can be checked (must be 'open')
-    if ($current_status !== 'open') {
-        throw new Exception("Cannot check expense with status '{$current_status}'. Only 'open' expenses can be checked.");
+    // Check if expense can be checked (must be 'checker' for verification role)
+    if ($current_status !== 'checker') {
+        throw new Exception("Cannot check expense with status '{$current_status}'. Only 'checker' expenses can be checked.");
     }
     
     // Start transaction

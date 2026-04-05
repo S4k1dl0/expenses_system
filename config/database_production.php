@@ -7,9 +7,11 @@
 class Database {
     // Production database settings - UPDATE THESE VALUES
     private $host = 'localhost';
-    private $db_name = 'expenses_system';
-    private $username = 'nksl_expense';
-    private $password = '%Kpr@lgAbgp28Fx9';
+    private $db_name = 'expenses_system_test';
+    private $username = 'root';
+    private $password = 'root';
+    // private $username = 'nksl_expense';
+    // private $password = '%Kpr@lgAbgp28Fx9';
     private $port = 3306;
     private $conn;
 

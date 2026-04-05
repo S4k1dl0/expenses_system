@@ -176,7 +176,7 @@ switch ($report_type) {
                 u.full_name as created_by_name,
                 e.created_at,
                 e.verification_amount,
-                e.review_amount
+                e.reviewer_amount
             FROM expenses e
             LEFT JOIN users u ON e.created_by = u.id
             LEFT JOIN items i ON e.item_id = i.id
@@ -288,7 +288,7 @@ foreach ($data as $row) {
                 $row['created_by_name'],
                 $row['created_at'],
                 $row['verification_amount'] ? number_format($row['verification_amount'], 2) : '',
-                $row['review_amount'] ? number_format($row['review_amount'], 2) : ''
+                $row['reviewer_amount'] ? number_format($row['reviewer_amount'], 2) : ''
             ];
             break;
     }

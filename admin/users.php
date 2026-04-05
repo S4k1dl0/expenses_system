@@ -260,12 +260,38 @@ $role_permissions = [
             '❌ Cannot access admin functions'
         ]
     ],
+    'checker' => [
+        'name' => 'Checker',
+        'icon' => 'user-edit',
+        'color' => 'warning',
+        'description' => 'Pre-verification checker who reviews submitted expenses before verification',
+        'level' => 2,
+        'permissions' => [
+            '✅ All Data Entry permissions',
+            '🔍 View all submitted expenses (non-draft)',
+            '📋 Review expense details and receipts',
+            '🔄 Change status: Open → Checker',
+            '🔄 Return expenses to draft for correction',
+            '✏️ Edit submitted expenses',
+            '💬 Add checker comments and notes',
+            '📊 View checker dashboard and metrics',
+            '🔔 Receive notifications for submitted expenses',
+            '📈 Generate checker reports'
+        ],
+        'restrictions' => [
+            '❌ Cannot view draft expenses',
+            '❌ Cannot approve to pending status',
+            '❌ Cannot delete expenses',
+            '❌ Cannot manage users or system settings',
+            '❌ Cannot access financial summary reports'
+        ]
+    ],
     'verification' => [
         'name' => 'Verification Officer',
         'icon' => 'user-check',
         'color' => 'info',
-        'description' => 'First-level reviewer who verifies expense accuracy and completeness',
-        'level' => 2,
+        'description' => 'Second-level reviewer who verifies checked expenses',
+        'level' => 3,
         'permissions' => [
             '✅ All Data Entry permissions',
             '🔍 View all system expenses',
@@ -288,10 +314,10 @@ $role_permissions = [
     ],
     'reviewer' => [
         'name' => 'Reviewer/Approver',
-        'icon' => 'user-edit',
-        'color' => 'warning',
+        'icon' => 'user-shield',
+        'color' => 'success',
         'description' => 'Final approver with authority to approve or reject verified expenses',
-        'level' => 3,
+        'level' => 4,
         'permissions' => [
             '✅ All Verification permissions',
             '✅ Final approval authority',
@@ -319,7 +345,7 @@ $role_permissions = [
         'icon' => 'chart-line',
         'color' => 'primary',
         'description' => 'Read-only access for viewing reports and analytics without modification rights',
-        'level' => 2,
+        'level' => 5,
         'permissions' => [
             '📊 View all expense reports and analytics',
             '📈 Access dashboard with full statistics',
@@ -348,7 +374,7 @@ $role_permissions = [
         'icon' => 'user-shield',
         'color' => 'danger',
         'description' => 'Full system access with complete administrative privileges and control',
-        'level' => 5,
+        'level' => 6,
         'permissions' => [
             '🔧 Complete system administration',
             '👥 Manage all users and roles',
@@ -472,7 +498,8 @@ $role_permissions = [
                                                     echo $u['role'] === 'administrator' ? 'danger' :
                                                         ($u['role'] === 'reviewer' ? 'warning' :
                                                         ($u['role'] === 'verification' ? 'info' :
-                                                        ($u['role'] === 'report_viewer' ? 'primary' : 'secondary')));
+                                                        ($u['role'] === 'checker' ? 'success' :
+                                                        ($u['role'] === 'report_viewer' ? 'primary' : 'secondary'))));
                                                 ?>">
                                                     <?php echo ucfirst(str_replace('_', ' ', $u['role'])); ?>
                                                 </span>
@@ -537,19 +564,23 @@ $role_permissions = [
                                     <small>Data Entry</small>
                                 </div>
                                 <div class="col">
-                                    <span class="badge bg-info fs-6">Level 2</span><br>
+                                    <span class="badge bg-warning fs-6">Level 2</span><br>
+                                    <small>Checker</small>
+                                </div>
+                                <div class="col">
+                                    <span class="badge bg-info fs-6">Level 3</span><br>
                                     <small>Verification</small>
                                 </div>
                                 <div class="col">
-                                    <span class="badge bg-warning fs-6">Level 3</span><br>
+                                    <span class="badge bg-success fs-6">Level 4</span><br>
                                     <small>Reviewer</small>
                                 </div>
                                 <div class="col">
-                                    <span class="badge bg-primary fs-6">Level 2</span><br>
+                                    <span class="badge bg-primary fs-6">Level 5</span><br>
                                     <small>Report Viewer</small>
                                 </div>
                                 <div class="col">
-                                    <span class="badge bg-danger fs-6">Level 5</span><br>
+                                    <span class="badge bg-danger fs-6">Level 6</span><br>
                                     <small>Administrator</small>
                                 </div>
                             </div>
@@ -640,6 +671,9 @@ $role_permissions = [
                                         <ul class="list-unstyled small">
                                             <li class="mb-2">
                                                 <strong>Data Entry:</strong> For staff who create expense records
+                                            </li>
+                                            <li class="mb-2">
+                                                <strong>Checker:</strong> For check who Checker approve expense records
                                             </li>
                                             <li class="mb-2">
                                                 <strong>Verification:</strong> For supervisors who verify accuracy
@@ -746,6 +780,7 @@ $role_permissions = [
                                     <label for="role" class="form-label">Role *</label>
                                     <select class="form-select" id="role" name="role" required>
                                         <option value="data_entry">Data Entry</option>
+                                        <option value="checker">Checker</option>
                                         <option value="verification">Verification</option>
                                         <option value="reviewer">Reviewer</option>
                                         <option value="report_viewer">Report Viewer</option>
@@ -818,6 +853,7 @@ $role_permissions = [
                                     <label for="edit_role" class="form-label">Role *</label>
                                     <select class="form-select" id="edit_role" name="role" required>
                                         <option value="data_entry">Data Entry</option>
+                                        <option value="checker">Checker</option>
                                         <option value="verification">Verification</option>
                                         <option value="reviewer">Reviewer</option>
                                         <option value="report_viewer">Report Viewer</option>

@@ -36,29 +36,44 @@ $success = '';
 // Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
-        // Generate expense number
-        $expense_number = generateExpenseNumber($db);
-        
-        // Validate required fields
+        // Layer 2: Verify submission token (Idempotency Key) - prevent double submission
+        $submission_token = $_POST['submission_token'] ?? '';
+        if (!verifySubmissionToken($submission_token)) {
+            // Token invalid or already used - this is a duplicate submission
+            error_log("⚠️ Duplicate submission detected! Token: " . substr($submission_token, 0, 16) . "...");
+            throw new Exception("รายการนี้ถูกบันทึกไปแล้ว กรุณารีเฟรชหน้าเว็บเพื่อสร้างรายการใหม่ (Duplicate submission prevented)");
+        }
+        error_log("✅ Submission token verified: " . substr($submission_token, 0, 16) . "...");
+
+        // Validate required fields first
         $required_fields = ['job_open_date', 'withdrawal_date'];
         foreach ($required_fields as $field) {
             if (empty($_POST[$field])) {
                 throw new Exception("Field '$field' is required.");
             }
         }
-        
+
         // Validate dates
         $job_open_date = $_POST['job_open_date'];
         $withdrawal_date = $_POST['withdrawal_date'];
-        
+
         if (!strtotime($job_open_date)) {
             throw new Exception("Invalid job open date.");
         }
-        
+
         if (!strtotime($withdrawal_date)) {
             throw new Exception("Invalid withdrawal date.");
         }
-        
+
+        // Generate expense number based on job_open_date
+        $expense_number = generateExpenseNumber($db, $job_open_date);
+
+        // Validate transfer_no contains only alphanumeric characters
+        $transfer_no = $_POST['transfer_no'] ?? '';
+        if (!preg_match('/^[A-Za-z0-9]+$/', $transfer_no)) {
+            throw new Exception("Transfer Number must contain only English letters and numbers.");
+        }
+
         // Check withdrawal date is not more than 1 month in the past
         $one_month_ago = date('Y-m-d', strtotime('-1 month'));
         if ($withdrawal_date < $one_month_ago) {
@@ -277,15 +292,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         
-        // Insert expense record with duplicate handling
+        // Layer 3: Database Transaction with Lock for Race Condition Prevention
+        $db->beginTransaction();
+
         try {
+            // Check for duplicate using SELECT FOR UPDATE (row-level lock)
+            $transfer_no_check = $_POST['transfer_no'] ?? '';
+            if (!empty($transfer_no_check)) {
+                $check_stmt = $db->prepare("
+                    SELECT id, exno FROM expenses
+                    WHERE transfer_no = ?
+                    AND withdrawal_date = ?
+                    AND transfer_amount = ?
+                    AND created_by = ?
+                    FOR UPDATE
+                ");
+                $check_stmt->execute([$transfer_no_check, $withdrawal_date, $transfer_amount, $user['id']]);
+                $existing = $check_stmt->fetch();
+
+                if ($existing) {
+                    $db->rollBack();
+                    error_log("⚠️ Layer 3: Duplicate detected via DB lock! Existing expense ID: {$existing['id']}, exno: {$existing['exno']}");
+                    throw new Exception("พบรายการซ้ำในระบบ! มีรายการที่มีเลขใบโอน '{$transfer_no_check}', วันที่เบิก '{$withdrawal_date}', และยอดเงิน '{$transfer_amount}' บาท อยู่แล้ว (รหัส: {$existing['exno']})");
+                }
+            }
+
+            // Insert expense record
             $stmt = $db->prepare("
                 INSERT INTO expenses (
                     sequence, exno, bookingno, job_open_date, item_id, customer_id,
                     containerno, driver_id, vehicle_plate, payment_account_no,
                     additional_details, requester, receiver, payer, withdrawal_date,
-                    transfer_no, transfer_amount, total_amount, transfer_slip_image, receipt_images, created_by
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    transfer_no, transfer_amount, total_amount, transfer_slip_image, receipt_images, created_by, is_draft
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
 
             $stmt->execute([
@@ -309,45 +348,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $total_amount,
                 $transfer_slip_image,
                 json_encode($receipt_images),
-                $user['id']
+                $user['id'],
+                1 // is_draft = 1 (สร้างเป็น draft)
             ]);
-        } catch (PDOException $e) {
-            // If duplicate expense number, try to generate a new one
-            if ($e->getCode() == 23000 && strpos($e->getMessage(), 'exno') !== false) {
-                // Generate new expense number with timestamp
-                $timestamp_suffix = substr(time(), -3);
-                $new_sequence = $expense_number['sequence'] . $timestamp_suffix;
-                $new_exno = date('Ymd') . '-' . $new_sequence;
 
-                $stmt->execute([
-                    $new_sequence,
-                    $new_exno,
-                    $_POST['bookingno'] ?? '',
-                    $job_open_date,
-                    $item_id,
-                    $customer_id,
-                    $_POST['containerno'] ?? '',
-                    !empty($_POST['driver_id']) ? $_POST['driver_id'] : null,
-                    $vehicle_plate,
-                    $payment_account_no,
-                    $_POST['additional_details'] ?? '',
-                    $requester,
-                    $receiver,
-                    $user['full_name'], // payer is the logged-in user
-                    $withdrawal_date,
-                    $_POST['transfer_no'] ?? '',
-                    $transfer_amount,
-                    $total_amount,
-                    $transfer_slip_image,
-                    json_encode($receipt_images),
-                    $user['id']
-                ]);
+            $expense_id = $db->lastInsertId();
+            error_log("✅ Layer 3: Expense inserted successfully with ID: {$expense_id}");
+
+        } catch (PDOException $e) {
+            // Handle duplicate key error from unique index
+            if ($e->getCode() == 23000) {
+                if (strpos($e->getMessage(), 'idx_duplicate_prevention') !== false) {
+                    $db->rollBack();
+                    error_log("⚠️ Layer 3: Duplicate caught by unique index! " . $e->getMessage());
+                    throw new Exception("พบรายการซ้ำในระบบ! รายการที่มีเลขใบโอน ยอดเงิน และวันที่เบิกเดียวกันมีอยู่แล้ว กรุณาตรวจสอบ");
+                } elseif (strpos($e->getMessage(), 'exno') !== false) {
+                    // If duplicate expense number, try to generate a new one
+                    $timestamp_suffix = substr(time(), -3);
+                    $new_sequence = $expense_number['sequence'] . $timestamp_suffix;
+                    $new_exno = date('Ymd', strtotime($job_open_date)) . '-' . $new_sequence;
+
+                    $stmt->execute([
+                        $new_sequence,
+                        $new_exno,
+                        $_POST['bookingno'] ?? '',
+                        $job_open_date,
+                        $item_id,
+                        $customer_id,
+                        $_POST['containerno'] ?? '',
+                        !empty($_POST['driver_id']) ? $_POST['driver_id'] : null,
+                        $vehicle_plate,
+                        $payment_account_no,
+                        $_POST['additional_details'] ?? '',
+                        $requester,
+                        $receiver,
+                        $user['full_name'],
+                        $withdrawal_date,
+                        $_POST['transfer_no'] ?? '',
+                        $transfer_amount,
+                        $total_amount,
+                        $transfer_slip_image,
+                        json_encode($receipt_images),
+                        $user['id'],
+                        1
+                    ]);
+                    $expense_id = $db->lastInsertId();
+                } else {
+                    $db->rollBack();
+                    throw $e;
+                }
             } else {
-                throw $e; // Re-throw if it's not a duplicate exno error
+                $db->rollBack();
+                throw $e;
             }
         }
-        
-        $expense_id = $db->lastInsertId();
 
         // Insert receipt numbers into separate table
         if (!empty($receipt_data)) {
@@ -500,13 +554,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         logActivity(
             $db,
             $user['id'],
-            'create',
+            'create_draft',
             'expenses',
             $expense_id,
-            'Created new expense: ' . $expense_number['exno'] . ' with ' . count($receipt_data) . ' receipts, total amount: ' . number_format($total_amount, 2),
+            'Created new expense draft: ' . $expense_number['exno'] . ' with ' . count($receipt_data) . ' receipts, total amount: ' . number_format($total_amount, 2),
             $_SERVER['REMOTE_ADDR'],
             $_SERVER['HTTP_USER_AGENT']
         );
+
+        // Layer 3: Commit transaction - all inserts successful
+        $db->commit();
+        error_log("✅ Layer 3: Transaction committed successfully for expense ID: {$expense_id}");
 
         // DEBUG BREAKPOINT: Stop here to check logs
         error_log("🛑 DEBUG BREAKPOINT: Expense creation completed. Check the logs above for SQL details.");
@@ -517,9 +575,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Uncomment the line below to stop execution and see debug output
         // die("DEBUG: Expense creation completed. Check debug logs at sql_debug_viewer.php. Expense ID: {$expense_id}");
 
-        redirectWithMessage('../expenses/view.php?id=' . $expense_id, 'Expense created successfully!', 'success');
-        
+        redirectWithMessage('../expenses/edit.php?id=' . $expense_id, 'Expense created successfully as draft! You can edit and submit for review when ready.', 'success');
+
     } catch (Exception $e) {
+        // Rollback transaction if still active
+        if ($db->inTransaction()) {
+            $db->rollBack();
+            error_log("⚠️ Layer 3: Transaction rolled back due to error");
+        }
         $error = $e->getMessage();
         error_log('Expense creation error: ' . $e->getMessage());
     }
@@ -659,7 +722,9 @@ if (!empty($_POST['driver_id'])) {
 
                 <form method="POST" enctype="multipart/form-data" class="expense-form">
                     <input type="hidden" name="csrf_token" value="<?php echo generateCSRFToken(); ?>">
-                    
+                    <!-- Layer 2: Unique submission token (Idempotency Key) - one-time use -->
+                    <input type="hidden" name="submission_token" value="<?php echo generateSubmissionToken(); ?>">
+
                     <!-- Basic Information -->
                     <div class="form-section">
                         <h4 class="section-title">Basic Information</h4>
@@ -836,7 +901,9 @@ if (!empty($_POST['driver_id'])) {
                                 <div class="mb-3">
                                     <label for="transfer_no" class="form-label">Transfer Number เลขใบโอน <span class="text-danger">*</span></label>
                                     <input type="text" class="form-control" id="transfer_no" name="transfer_no"
-                                           value="<?php echo htmlspecialchars($_POST['transfer_no'] ?? ''); ?>" required>
+                                           value="<?php echo htmlspecialchars($_POST['transfer_no'] ?? ''); ?>"
+                                           pattern="[A-Za-z0-9]+"
+                                           title="กรุณาใส่เฉพาะตัวเลขและตัวอักษรภาษาอังกฤษเท่านั้น" required>
                                     <div class="invalid-feedback"></div>
                                     <div class="valid-feedback"></div>
                                 </div>
@@ -960,7 +1027,7 @@ if (!empty($_POST['driver_id'])) {
                                 <i class="fas fa-undo me-1"></i>Reset Form
                             </button>
                             <div class="d-flex gap-2">
-                                <a href="../index.php" class="btn btn-secondary">
+                                <a href="../dashboard.php" class="btn btn-secondary">
                                     <i class="fas fa-times me-1"></i>Cancel
                                 </a>
                                 <button type="submit" class="btn btn-primary">
@@ -1066,6 +1133,23 @@ if (!empty($_POST['driver_id'])) {
     <script>
     // Override upload handler to use production API for create.php
     $(document).ready(function() {
+        // Transfer Number - Allow only alphanumeric characters
+        $('#transfer_no').on('input', function() {
+            let value = $(this).val();
+            // Remove any character that is not alphanumeric (A-Z, a-z, 0-9)
+            let filteredValue = value.replace(/[^A-Za-z0-9]/g, '');
+
+            if (value !== filteredValue) {
+                $(this).val(filteredValue);
+                // Show temporary warning
+                let feedback = $(this).siblings('.invalid-feedback');
+                feedback.text('ตัวอักษรที่ไม่ใช่ภาษาอังกฤษหรือตัวเลขถูกลบออกแล้ว').show();
+                setTimeout(function() {
+                    feedback.hide();
+                }, 2000);
+            }
+        });
+
         // Override modal show event to ensure clean state
         $('#deductionModal').on('show.bs.modal', function() {
             console.log('Modal opening - clearing image preview');

@@ -60,15 +60,15 @@ try {
     
     // Check if expense can be rejected based on current status and user role
     if (!$admin_override) {
-        if ($user_role === 'verification' && $current_status !== 'open') {
-            throw new Exception('Verification can only reject expenses in "open" status');
+        if ($user_role === 'verification' && $current_status !== 'checker') {
+            throw new Exception('Verification can only reject expenses in "checker" status');
         }
-        
+
         if ($user_role === 'reviewer' && $current_status !== 'pending') {
             throw new Exception('Reviewer can only reject expenses in "pending" status');
         }
-        
-        if (!in_array($current_status, ['open', 'pending'])) {
+
+        if (!in_array($current_status, ['checker', 'pending'])) {
             throw new Exception('Expense cannot be rejected in current status: ' . $current_status);
         }
     }
