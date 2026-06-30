@@ -142,6 +142,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception("Transfer Number must contain only English letters and numbers.");
         }
 
+        // Validate payment status (is_paid) - must select one
+        if (!isset($_POST['is_paid']) || $_POST['is_paid'] === '') {
+            throw new Exception("กรุณาเลือกสถานะการจ่ายเงิน (จ่ายเงินแล้ว หรือ ยังไม่จ่ายเงิน)");
+        }
+
         // Check withdrawal date is not more than 1 month in the past
         $one_month_ago = date('Y-m-d', strtotime('-1 month'));
         if ($withdrawal_date < $one_month_ago) {
@@ -376,9 +381,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'withdrawal_date = ?',
             'transfer_no = ?',
             'transfer_amount = ?',
+            'is_paid = ?',
             'total_amount = ?',
             'updated_at = NOW()'
         ];
+
+        // Get payment status (is_paid)
+        $is_paid = isset($_POST['is_paid']) ? intval($_POST['is_paid']) : null;
 
         $update_values = [
             $_POST['bookingno'] ?? '',
@@ -395,6 +404,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $withdrawal_date,
             $_POST['transfer_no'] ?? '',
             $transfer_amount,
+            $is_paid,
             $total_amount
         ];
 
@@ -668,6 +678,21 @@ $drivers = $db->query("SELECT id, name, vehicle_plate, payment_account_no FROM d
             cursor: not-allowed;
         }
 
+        /* Payment status checkbox styling */
+        .payment-status-checkbox {
+            width: 1.25em;
+            height: 1.25em;
+            cursor: pointer;
+        }
+
+        .payment-status-checkbox.is-invalid {
+            border-color: #dc3545;
+        }
+
+        #payment-status-error {
+            display: none;
+        }
+
         /* Receipt number and transfer number checking indicator */
         .receipt-number-checking,
         #transfer_no.transfer-number-checking {
@@ -727,7 +752,7 @@ $drivers = $db->query("SELECT id, name, vehicle_plate, payment_account_no FROM d
                     </div>
                 <?php endif; ?>
 
-                <form method="POST" enctype="multipart/form-data" class="expense-form">
+                <form id="expenseForm" method="POST" enctype="multipart/form-data" class="expense-form" onsubmit="return validatePaymentStatus()">
                     <input type="hidden" name="csrf_token" value="<?php echo generateCSRFToken(); ?>">
                     
                     <!-- Basic Information -->
@@ -903,6 +928,35 @@ $drivers = $db->query("SELECT id, name, vehicle_plate, payment_account_no FROM d
                             </div>
                             <div class="col-md-6">
                                 <div class="mb-3">
+                                    <label class="form-label">Payment Status สถานะการจ่ายเงิน <span class="text-danger">*</span></label>
+                                    <div class="d-flex gap-4 align-items-center mt-2">
+                                        <!-- Hidden required field for validation -->
+                                        <input type="hidden" id="is_paid_value" name="is_paid" value="<?php echo (isset($expense['is_paid']) && $expense['is_paid'] !== null) ? $expense['is_paid'] : ''; ?>" required>
+                                        <div class="form-check">
+                                            <input class="form-check-input payment-status-checkbox" type="checkbox"
+                                                   id="is_paid_yes" data-value="1"
+                                                   <?php echo (isset($expense['is_paid']) && $expense['is_paid'] !== null && $expense['is_paid'] == 1) ? 'checked' : ''; ?>>
+                                            <label class="form-check-label text-success fw-bold" for="is_paid_yes">
+                                                <i class="fas fa-check-circle me-1"></i>จ่ายเงินแล้ว
+                                            </label>
+                                        </div>
+                                        <div class="form-check">
+                                            <input class="form-check-input payment-status-checkbox" type="checkbox"
+                                                   id="is_paid_no" data-value="0"
+                                                   <?php echo (isset($expense['is_paid']) && $expense['is_paid'] !== null && $expense['is_paid'] == 0) ? 'checked' : ''; ?>>
+                                            <label class="form-check-label text-warning fw-bold" for="is_paid_no">
+                                                <i class="fas fa-clock me-1"></i>ยังไม่จ่ายเงิน
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div id="payment-status-error" class="text-danger small mt-1" style="display: none;">กรุณาเลือกสถานะการจ่ายเงิน</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
                                     <label for="transfer_no" class="form-label">Transfer Number เลขใบโอน <span class="text-danger">*</span></label>
                                     <input type="text" class="form-control" id="transfer_no" name="transfer_no"
                                            value="<?php echo htmlspecialchars($expense['transfer_no'] ?? ''); ?>"
@@ -912,19 +966,20 @@ $drivers = $db->query("SELECT id, name, vehicle_plate, payment_account_no FROM d
                                     <div class="valid-feedback"></div>
                                 </div>
                             </div>
-                        </div>
-
-                        <div class="row">
                             <div class="col-md-6">
                                 <div class="mb-3">
-                                    <label for="transfer_amount" class="form-label">Transfer Amount ยอดเงินที่โอน (บาท) *</label>
+                                    <label for="transfer_amount" class="form-label">Transfer Amount ยอดเงินที่โอน (บาท) <span class="text-danger">*</span></label>
                                     <input type="number" class="form-control" id="transfer_amount" name="transfer_amount"
                                            step="0.01" min="0" placeholder="0.00"
                                            value="<?php echo $expense['transfer_amount'] ?? ''; ?>" required>
                                     <div class="form-text">ยอดเงินที่โอนจริง เพื่อเปรียบเทียบกับยอดรวมใบเสร็จ</div>
                                 </div>
                             </div>
-                            <div class="col-md-6">
+                        </div>
+
+                        <!-- Receipt Total Comparison Card -->
+                        <div class="row">
+                            <div class="col-12">
                                 <div class="mb-3">
                                     <label class="form-label">Receipt Total Comparison</label>
                                     <div class="card">
@@ -1246,6 +1301,66 @@ $drivers = $db->query("SELECT id, name, vehicle_plate, payment_account_no FROM d
 
     // Store original function before it gets overwritten
     let originalCheckTransferNumber = null;
+
+    // Payment Status Validation Function - called on form submit
+    function validatePaymentStatus() {
+        var isPaidValue = document.getElementById('is_paid_value').value;
+
+        if (isPaidValue === '' || isPaidValue === null || isPaidValue === undefined) {
+            // Show error message
+            document.getElementById('payment-status-error').style.display = 'block';
+            document.getElementById('is_paid_yes').classList.add('is-invalid');
+            document.getElementById('is_paid_no').classList.add('is-invalid');
+
+            // Reset submit button state (undo any disable from expense-form.js)
+            var submitBtn = document.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-save me-1"></i>Update Expense';
+                submitBtn.classList.remove('btn-secondary', 'btn-danger');
+                submitBtn.classList.add('btn-primary');
+            }
+
+            // Reset form submitting state
+            var form = document.getElementById('expenseForm');
+            if (form && typeof jQuery !== 'undefined') {
+                jQuery(form).data('submitting', false);
+            }
+
+            // Scroll to payment status section
+            var element = document.getElementById('is_paid_yes');
+            if (element) {
+                element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                element.focus();
+            }
+
+            // Prevent form submission
+            return false;
+        }
+
+        // Allow form submission
+        return true;
+    }
+
+    // Payment Status Checkboxes (Mutually Exclusive)
+    $(document).ready(function() {
+        $('.payment-status-checkbox').on('change', function() {
+            if ($(this).is(':checked')) {
+                // Uncheck the other checkbox
+                $('.payment-status-checkbox').not(this).prop('checked', false);
+                // Update hidden field with selected value
+                $('#is_paid_value').val($(this).data('value'));
+                // Remove error state
+                $('#payment-status-error').hide();
+                $('.payment-status-checkbox').removeClass('is-invalid');
+            } else {
+                // If unchecked and no other is checked, clear hidden field
+                if (!$('.payment-status-checkbox:checked').length) {
+                    $('#is_paid_value').val('');
+                }
+            }
+        });
+    });
 
     // Override function that will be called after expense-form.js loads
     function overrideTransferValidation() {

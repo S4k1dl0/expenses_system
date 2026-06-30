@@ -456,6 +456,7 @@ if ($user_role !== 'data_entry') {
                                         <th>Item</th>
                                         <th>Driver</th>
                                         <th>Transfer Amount</th>
+                                        <th>Payment</th>
                                         <th>Receipt Numbers</th>
                                         <th>Withdrawal Date</th>
                                         <th>Status & Batches</th>
@@ -466,7 +467,7 @@ if ($user_role !== 'data_entry') {
                                 <tbody>
                                     <?php if (empty($expenses)): ?>
                                         <tr>
-                                            <td colspan="10" class="text-center">No expenses found for the selected criteria</td>
+                                            <td colspan="11" class="text-center">No expenses found for the selected criteria</td>
                                         </tr>
                                     <?php else: ?>
                                         <?php foreach ($expenses as $expense): ?>
@@ -479,6 +480,17 @@ if ($user_role !== 'data_entry') {
                                                     <?php if (isset($expense['transfer_amount']) && $expense['transfer_amount'] > 0): ?>
                                                         <span class="text-primary fw-bold"><?php echo number_format($expense['transfer_amount'], 2); ?></span>
                                                         <small class="text-muted d-block">บาท</small>
+                                                    <?php else: ?>
+                                                        <span class="text-muted">-</span>
+                                                    <?php endif; ?>
+                                                </td>
+                                                <td class="text-center">
+                                                    <?php if (isset($expense['is_paid']) && $expense['is_paid'] !== null): ?>
+                                                        <?php if ($expense['is_paid'] == 1): ?>
+                                                            <span class="badge bg-success"><i class="fas fa-check-circle me-1"></i>จ่ายแล้ว</span>
+                                                        <?php else: ?>
+                                                            <span class="badge bg-warning text-dark"><i class="fas fa-clock me-1"></i>ยังไม่จ่าย</span>
+                                                        <?php endif; ?>
                                                     <?php else: ?>
                                                         <span class="text-muted">-</span>
                                                     <?php endif; ?>

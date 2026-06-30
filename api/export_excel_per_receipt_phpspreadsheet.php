@@ -4,7 +4,11 @@ ini_set('memory_limit', '512M');
 ini_set('max_execution_time', 600);
 set_time_limit(600);
 
-session_start();
+// Safe session handling
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 require_once '../config/database.php';
 require_once '../includes/functions.php';
 require_once '../vendor/autoload.php';
@@ -180,6 +184,7 @@ $query = "
         e.withdrawal_date,
         e.transfer_no,
         e.transfer_amount,
+        e.is_paid,
         e.total_amount,
         e.status,
         e.additional_details,
@@ -354,6 +359,7 @@ $headers = [
     'วันที่เบิก',
     'เลขที่โอน',
     'จำนวนเงินโอน',
+    'สถานะจ่ายเงิน',
     'จำนวนเงินรวม',
     'เลขที่ใบเสร็จ',
     'จำนวนเงินใบเสร็จ',
@@ -553,6 +559,7 @@ foreach ($expenses as $expense) {
             $expense['withdrawal_date'],
             $expense['transfer_no'],
             number_format($expense['transfer_amount'], 2),
+            isset($expense['is_paid']) && $expense['is_paid'] !== null ? ($expense['is_paid'] == 1 ? 'จ่ายแล้ว' : 'ยังไม่จ่าย') : '-',
             number_format($expense['total_amount'], 2),
             '', // receipt_number
             '', // receipt_amount
@@ -650,6 +657,7 @@ foreach ($expenses as $expense) {
                             $expense['withdrawal_date'],
                             $expense['transfer_no'],
                             number_format($expense['transfer_amount'], 2),
+                            isset($expense['is_paid']) && $expense['is_paid'] !== null ? ($expense['is_paid'] == 1 ? 'จ่ายแล้ว' : 'ยังไม่จ่าย') : '-',
                             number_format($expense['total_amount'], 2),
                             $receipt['receipt_number'] ?? '',
                             $receipt_amount,
@@ -748,6 +756,7 @@ foreach ($expenses as $expense) {
                         $expense['withdrawal_date'],
                         $expense['transfer_no'],
                         number_format($expense['transfer_amount'], 2),
+                        isset($expense['is_paid']) && $expense['is_paid'] !== null ? ($expense['is_paid'] == 1 ? 'จ่ายแล้ว' : 'ยังไม่จ่าย') : '-',
                         number_format($expense['total_amount'], 2),
                         $receipt['receipt_number'] ?? '',
                         $receipt_amount,
@@ -848,8 +857,8 @@ if ($row > 2) {
         ],
     ]);
     
-    // Number format for amount columns
-    $amountColumns = ['P', 'Q', 'S']; // transfer_amount, total_amount, receipt_amount
+    // Number format for amount columns (shifted by 1 due to new is_paid column at Q)
+    $amountColumns = ['P', 'R', 'T']; // transfer_amount, total_amount, receipt_amount
     foreach ($amountColumns as $column) {
         $sheet->getStyle($column . '2:' . $column . ($row - 1))->getNumberFormat()->setFormatCode('#,##0.00');
     }

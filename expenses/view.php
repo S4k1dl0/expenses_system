@@ -813,6 +813,18 @@ $activity_logs = $stmt->fetchAll();
                                         <strong>Withdrawal Date:</strong><br>
                                         <?php echo formatDate($expense['withdrawal_date']); ?>
                                     </div>
+                                    <div style="flex: 1; min-width: 150px;">
+                                        <strong>Payment Status:</strong><br>
+                                        <?php if (isset($expense['is_paid']) && $expense['is_paid'] !== null): ?>
+                                            <?php if ($expense['is_paid'] == 1): ?>
+                                                <span class="badge bg-success fs-6"><i class="fas fa-check-circle me-1"></i>จ่ายเงินแล้ว</span>
+                                            <?php else: ?>
+                                                <span class="badge bg-warning text-dark fs-6"><i class="fas fa-clock me-1"></i>ยังไม่จ่ายเงิน</span>
+                                            <?php endif; ?>
+                                        <?php else: ?>
+                                            <span class="text-muted">-</span>
+                                        <?php endif; ?>
+                                    </div>
                                     <div class="col-md-2">
                                         <strong>Transfer No:</strong><br>
                                         <?php echo htmlspecialchars($expense['transfer_no'] ?: '-'); ?>

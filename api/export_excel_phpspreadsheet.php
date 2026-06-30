@@ -4,7 +4,11 @@ ini_set('memory_limit', '512M');
 ini_set('max_execution_time', 600);
 set_time_limit(600);
 
-session_start();
+// Safe session handling
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 require_once '../config/database.php';
 require_once '../includes/functions.php';
 require_once '../vendor/autoload.php';
@@ -130,6 +134,7 @@ $query = "
         e.withdrawal_date,
         e.transfer_no,
         e.transfer_amount,
+        e.is_paid,
         e.total_amount,
         e.status,
         e.additional_details,
@@ -274,6 +279,7 @@ $headers = [
     'วันที่เบิก',
     'เลขที่โอน',
     'จำนวนเงินโอน',
+    'สถานะจ่ายเงิน',
     'จำนวนเงินรวม',
     'เลขที่ใบเสร็จ',
     'รวมใบเสร็จ',
@@ -371,40 +377,41 @@ $columnWidths = [
     'N' => 12,  // วันที่เบิก
     'O' => 15,  // เลขที่โอน
     'P' => 15,  // จำนวนเงินโอน
-    'Q' => 15,  // จำนวนเงินรวม
-    'R' => 25,  // เลขที่ใบเสร็จ
-    'S' => 12,  // รวมใบเสร็จ
-    'T' => 25,  // หักใบเสร็จ
-    'U' => 12,  // จำนวนเงินตรงกัน
-    'V' => 12,  // สถานะ
-    'W' => 25,  // รายละเอียดเพิ่มเติม
+    'Q' => 12,  // สถานะจ่ายเงิน
+    'R' => 15,  // จำนวนเงินรวม
+    'S' => 25,  // เลขที่ใบเสร็จ
+    'T' => 12,  // รวมใบเสร็จ
+    'U' => 25,  // หักใบเสร็จ
+    'V' => 12,  // จำนวนเงินตรงกัน
+    'W' => 12,  // สถานะ
+    'X' => 25,  // รายละเอียดเพิ่มเติม
 
     // Verification fields
-    'X' => 15,  // จำนวนเงิน (ตรวจสอบ)
-    'Y' => 15,  // เลขที่โอน (ตรวจสอบ)
-    'Z' => 12,  // วันที่ (ตรวจสอบ)
-    'AA' => 15, // ตรวจสอบโดย
-    'AB' => 15, // รหัสชุดตรวจสอบ
+    'Y' => 15,  // จำนวนเงิน (ตรวจสอบ)
+    'Z' => 15,  // เลขที่โอน (ตรวจสอบ)
+    'AA' => 12,  // วันที่ (ตรวจสอบ)
+    'AB' => 15, // ตรวจสอบโดย
+    'AC' => 15, // รหัสชุดตรวจสอบ
 
     // Review fields
-    'AC' => 15, // จำนวนเงิน (อนุมัติ)
-    'AD' => 15, // เลขที่โอน (อนุมัติ)
-    'AE' => 12, // วันที่ (อนุมัติ)
-    'AF' => 15, // อนุมัติโดย
-    'AG' => 15, // รหัสชุดอนุมัติ
+    'AD' => 15, // จำนวนเงิน (อนุมัติ)
+    'AE' => 15, // เลขที่โอน (อนุมัติ)
+    'AF' => 12, // วันที่ (อนุมัติ)
+    'AG' => 15, // อนุมัติโดย
+    'AH' => 15, // รหัสชุดอนุมัติ
 
     // Rejection/Return fields
-    'AH' => 20, // เหตุผลปฏิเสธ
-    'AI' => 12, // วันที่ปฏิเสธ
-    'AJ' => 15, // ปฏิเสธโดย
-    'AK' => 20, // เหตุผลส่งคืน
-    'AL' => 12, // วันที่ส่งคืน
-    'AM' => 15, // ส่งคืนโดย
+    'AI' => 20, // เหตุผลปฏิเสธ
+    'AJ' => 12, // วันที่ปฏิเสธ
+    'AK' => 15, // ปฏิเสธโดย
+    'AL' => 20, // เหตุผลส่งคืน
+    'AM' => 12, // วันที่ส่งคืน
+    'AN' => 15, // ส่งคืนโดย
 
     // System fields
-    'AN' => 15, // สร้างโดย
-    'AO' => 15, // วันที่สร้าง
-    'AP' => 15, // วันที่อัปเดต
+    'AO' => 15, // สร้างโดย
+    'AP' => 15, // วันที่สร้าง
+    'AQ' => 15, // วันที่อัปเดต
 ];
 
 foreach ($columnWidths as $column => $width) {
@@ -491,6 +498,7 @@ foreach ($expenses as $expense) {
         $expense['withdrawal_date'],
         $expense['transfer_no'],
         number_format($expense['transfer_amount'], 2),
+        isset($expense['is_paid']) && $expense['is_paid'] !== null ? ($expense['is_paid'] == 1 ? 'จ่ายแล้ว' : 'ยังไม่จ่าย') : '-',
         number_format($expense['total_amount'], 2),
         $receipt_numbers_str,
         number_format($final_receipt_total, 2),
@@ -576,8 +584,8 @@ if ($row > 2) {
         ],
     ]);
     
-    // Number format for amount columns
-    $amountColumns = ['P', 'Q', 'S', 'W', 'AB']; // transfer_amount, total_amount, receipt_total, verification_amount, reviewer_amount
+    // Number format for amount columns (shifted by 1 due to new is_paid column at Q)
+    $amountColumns = ['P', 'R', 'T', 'Y', 'AD']; // transfer_amount, total_amount, receipt_total, verification_amount, reviewer_amount
     foreach ($amountColumns as $column) {
         $sheet->getStyle($column . '2:' . $column . ($row - 1))->getNumberFormat()->setFormatCode('#,##0.00');
     }

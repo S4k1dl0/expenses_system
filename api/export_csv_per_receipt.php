@@ -6,10 +6,14 @@
 
 // Enable error reporting for debugging
 error_reporting(E_ALL);
-ini_set('display_errors', 1);
+ini_set('display_errors', 0);
 ini_set('log_errors', 1);
 
-session_start();
+// Safe session handling
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 require_once '../config/database.php';
 require_once '../includes/functions.php';
 
@@ -18,12 +22,6 @@ if (!isset($_SESSION['user_id'])) {
     header('Location: ../login.php');
     exit();
 }
-
-$database = new Database();
-$db = $database->getConnection();
-
-$user_id = $_SESSION['user_id'];
-$user_role = $_SESSION['role'];
 
 try {
     $database = new Database();
@@ -130,6 +128,7 @@ try {
 // Define field mappings with fallbacks
 $field_mappings = [
     'transfer_amount' => in_array('transfer_amount', $existing_columns) ? 'e.transfer_amount' : 'COALESCE(e.total_amount, 0) as transfer_amount',
+    'is_paid' => in_array('is_paid', $existing_columns) ? 'e.is_paid' : 'NULL as is_paid',
     'verification_slip_image' => in_array('verification_slip_image', $existing_columns) ? 'e.verification_slip_image' : 'NULL as verification_slip_image',
     'verification_amount' => in_array('verification_amount', $existing_columns) ? 'e.verification_amount' : 'NULL as verification_amount',
     'verification_transfer_no' => in_array('verification_transfer_no', $existing_columns) ? 'e.verification_transfer_no' : 'NULL as verification_transfer_no',
@@ -168,6 +167,7 @@ $expenses_sql = "
         e.withdrawal_date,
         e.transfer_no,
         {$field_mappings['transfer_amount']},
+        {$field_mappings['is_paid']},
         COALESCE(e.total_amount, 0) as total_amount,
         e.status,
         e.created_at,
@@ -356,6 +356,7 @@ $headers = [
     'วันที่เบิก',
     'เลขที่โอน',
     'จำนวนเงินโอน',
+    'สถานะจ่ายเงิน',
     'จำนวนเงินรวม',
     'เลขที่ใบเสร็จ',
     'จำนวนเงินใบเสร็จ',
@@ -480,6 +481,7 @@ foreach ($expenses as $expense) {
             $expense['withdrawal_date'],
             $expense['transfer_no'],
             number_format($expense['transfer_amount'], 2),
+            isset($expense['is_paid']) && $expense['is_paid'] !== null ? ($expense['is_paid'] == 1 ? 'จ่ายแล้ว' : 'ยังไม่จ่าย') : '-',
             number_format($expense['total_amount'], 2),
             '', // Receipt Number
             '', // Receipt Amount
@@ -580,6 +582,7 @@ foreach ($expenses as $expense) {
                             $expense['withdrawal_date'],
                             $expense['transfer_no'],
                             number_format($expense['transfer_amount'], 2),
+                            isset($expense['is_paid']) && $expense['is_paid'] !== null ? ($expense['is_paid'] == 1 ? 'จ่ายแล้ว' : 'ยังไม่จ่าย') : '-',
                             number_format($expense['total_amount'], 2),
                             $receipt['receipt_number'] ?? '',
                             $receipt_amount,
@@ -679,6 +682,7 @@ foreach ($expenses as $expense) {
                         $expense['withdrawal_date'],
                         $expense['transfer_no'],
                         number_format($expense['transfer_amount'], 2),
+                        isset($expense['is_paid']) && $expense['is_paid'] !== null ? ($expense['is_paid'] == 1 ? 'จ่ายแล้ว' : 'ยังไม่จ่าย') : '-',
                         number_format($expense['total_amount'], 2),
                         $receipt['receipt_number'] ?? '',
                         $receipt_amount,

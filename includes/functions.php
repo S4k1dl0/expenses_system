@@ -178,9 +178,6 @@ function canChangeStatus($from_status, $to_status, $user_role) {
  */
 function logActivity($db, $user_id, $action_type, $table_name = null, $record_id = null, $description = '', $ip_address = '', $user_agent = '', $old_values = null, $new_values = null) {
     try {
-        // Debug: Log function call
-        error_log("DEBUG: logActivity called - User: {$user_id}, Action: {$action_type}, Description: {$description}");
-
         $stmt = $db->prepare("
             INSERT INTO activity_logs (user_id, action_type, table_name, record_id, old_values, new_values, description, ip_address, user_agent)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -201,17 +198,11 @@ function logActivity($db, $user_id, $action_type, $table_name = null, $record_id
             $user_agent
         ]);
 
-        if ($result) {
-            error_log("DEBUG: logActivity SUCCESS - Inserted log for User: {$user_id}, Action: {$action_type}");
-            return true;
-        } else {
-            error_log("DEBUG: logActivity FAILED - No result from execute");
-            return false;
-        }
+        return $result ? true : false;
 
     } catch (Exception $e) {
-        error_log('DEBUG: logActivity EXCEPTION - ' . $e->getMessage());
-        error_log('DEBUG: logActivity TRACE - ' . $e->getTraceAsString());
+        // Log only actual errors, not debug info
+        error_log('logActivity error: ' . $e->getMessage());
         return false;
     }
 }

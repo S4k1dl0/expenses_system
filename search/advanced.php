@@ -29,6 +29,7 @@ $search_params = [
     'amount_from' => $_GET['amount_from'] ?? '',
     'amount_to' => $_GET['amount_to'] ?? '',
     'transfer_no' => $_GET['transfer_no'] ?? '',
+    'receipt_number' => $_GET['receipt_number'] ?? '',
     'verification_by' => $_GET['verification_by'] ?? '',
     'reviewer_by' => $_GET['reviewer_by'] ?? '',
     'has_receipts' => $_GET['has_receipts'] ?? '',
@@ -108,6 +109,12 @@ if (!empty($search_params['transfer_no'])) {
     $params[] = $transfer_search;
     $params[] = $transfer_search;
     $params[] = $transfer_search;
+}
+
+// Search by receipt number - search in receipt_numbers table
+if (!empty($search_params['receipt_number'])) {
+    $where_conditions[] = "e.id IN (SELECT expense_id FROM receipt_numbers WHERE receipt_number LIKE ?)";
+    $params[] = '%' . $search_params['receipt_number'] . '%';
 }
 
 if (!empty($search_params['verification_by']) && in_array($user_role, ['verification', 'reviewer', 'administrator'])) {
@@ -635,7 +642,17 @@ if (in_array($user_role, ['reviewer', 'administrator'])) {
                                                value="<?php echo htmlspecialchars($search_params['transfer_no']); ?>"
                                                placeholder="Search in all transfer number fields">
                                         <label for="transfer_no">
-                                            <i class="fas fa-receipt me-2"></i>Transfer Number
+                                            <i class="fas fa-exchange-alt me-2"></i>Transfer Number
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="form-floating">
+                                        <input type="text" class="form-control" id="receipt_number" name="receipt_number"
+                                               value="<?php echo htmlspecialchars($search_params['receipt_number']); ?>"
+                                               placeholder="Search by receipt number">
+                                        <label for="receipt_number">
+                                            <i class="fas fa-receipt me-2"></i>Receipt Number เลขที่ใบเสร็จ
                                         </label>
                                     </div>
                                 </div>

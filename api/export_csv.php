@@ -1,5 +1,9 @@
 <?php
-session_start();
+// Safe session handling
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 require_once '../config/database.php';
 require_once '../includes/functions.php';
 
@@ -103,6 +107,7 @@ $stmt = $db->prepare("
         e.withdrawal_date,
         e.transfer_no,
         {$field_mappings['transfer_amount']},
+        e.is_paid,
         COALESCE(e.total_amount, 0) as total_amount,
         e.status,
         e.created_at,
@@ -262,6 +267,7 @@ $headers = [
     'วันที่เบิก',
     'เลขที่โอน',
     'จำนวนเงินโอน',
+    'สถานะจ่ายเงิน',
     'จำนวนเงินรวม',
     'เลขที่ใบเสร็จ',
     'รวมใบเสร็จ',
@@ -389,6 +395,7 @@ foreach ($expenses as $expense) {
         $expense['withdrawal_date'],
         $expense['transfer_no'],
         number_format($expense['transfer_amount'], 2),
+        isset($expense['is_paid']) && $expense['is_paid'] !== null ? ($expense['is_paid'] == 1 ? 'จ่ายแล้ว' : 'ยังไม่จ่าย') : '-',
         number_format($expense['total_amount'], 2),
         $receipt_numbers_str,
         number_format($final_receipt_total, 2),

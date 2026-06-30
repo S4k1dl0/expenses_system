@@ -74,6 +74,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception("Transfer Number must contain only English letters and numbers.");
         }
 
+        // Validate payment status (is_paid) - MUST select one
+        if (!isset($_POST['is_paid']) || $_POST['is_paid'] === '' || $_POST['is_paid'] === null) {
+            throw new Exception("กรุณาเลือกสถานะการจ่ายเงิน (จ่ายเงินแล้ว หรือ ยังไม่จ่ายเงิน)");
+        }
+
         // Check withdrawal date is not more than 1 month in the past
         $one_month_ago = date('Y-m-d', strtotime('-1 month'));
         if ($withdrawal_date < $one_month_ago) {
@@ -317,14 +322,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
+            // Get payment status (is_paid)
+            $is_paid = isset($_POST['is_paid']) ? intval($_POST['is_paid']) : null;
+
             // Insert expense record
             $stmt = $db->prepare("
                 INSERT INTO expenses (
                     sequence, exno, bookingno, job_open_date, item_id, customer_id,
                     containerno, driver_id, vehicle_plate, payment_account_no,
                     additional_details, requester, receiver, payer, withdrawal_date,
-                    transfer_no, transfer_amount, total_amount, transfer_slip_image, receipt_images, created_by, is_draft
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    transfer_no, transfer_amount, is_paid, total_amount, transfer_slip_image, receipt_images, created_by, is_draft
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
 
             $stmt->execute([
@@ -345,6 +353,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $withdrawal_date,
                 $_POST['transfer_no'] ?? '',
                 $transfer_amount,
+                $is_paid,
                 $total_amount,
                 $transfer_slip_image,
                 json_encode($receipt_images),
@@ -386,6 +395,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $withdrawal_date,
                         $_POST['transfer_no'] ?? '',
                         $transfer_amount,
+                        $is_paid,
                         $total_amount,
                         $transfer_slip_image,
                         json_encode($receipt_images),
@@ -651,7 +661,7 @@ if (!empty($_POST['driver_id'])) {
         }
 
         .invalid-feedback {
-            display: block;
+            display: none;
             width: 100%;
             margin-top: 0.25rem;
             font-size: 0.875em;
@@ -659,11 +669,26 @@ if (!empty($_POST['driver_id'])) {
         }
 
         .valid-feedback {
-            display: block;
+            display: none;
             width: 100%;
             margin-top: 0.25rem;
             font-size: 0.875em;
             color: #198754;
+        }
+
+        /* Payment status checkbox styling */
+        .payment-status-checkbox {
+            width: 1.25em;
+            height: 1.25em;
+            cursor: pointer;
+        }
+
+        .payment-status-checkbox.is-invalid {
+            border-color: #dc3545;
+        }
+
+        #payment-status-error {
+            display: none;
         }
 
         /* Submit button disabled state */
@@ -720,7 +745,7 @@ if (!empty($_POST['driver_id'])) {
                     </div>
                 <?php endif; ?>
 
-                <form method="POST" enctype="multipart/form-data" class="expense-form">
+                <form id="expenseForm" method="POST" enctype="multipart/form-data" class="expense-form" onsubmit="return validatePaymentStatus()">
                     <input type="hidden" name="csrf_token" value="<?php echo generateCSRFToken(); ?>">
                     <!-- Layer 2: Unique submission token (Idempotency Key) - one-time use -->
                     <input type="hidden" name="submission_token" value="<?php echo generateSubmissionToken(); ?>">
@@ -891,12 +916,41 @@ if (!empty($_POST['driver_id'])) {
                             <div class="col-md-6">
                                 <div class="mb-3">
                                     <label for="withdrawal_date" class="form-label">Withdrawal Date วันที่เบิก<span class="text-danger">*</span></label>
-                                    <input type="date" class="form-control" id="withdrawal_date" name="withdrawal_date" 
-                                           value="<?php echo $_POST['withdrawal_date'] ?? date('Y-m-d'); ?>" 
-                                           min="<?php echo date('Y-m-d', strtotime('-1 month')); ?>" 
+                                    <input type="date" class="form-control" id="withdrawal_date" name="withdrawal_date"
+                                           value="<?php echo $_POST['withdrawal_date'] ?? date('Y-m-d'); ?>"
+                                           min="<?php echo date('Y-m-d', strtotime('-1 month')); ?>"
                                            max="<?php echo date('Y-m-d'); ?>" required>
                                 </div>
                             </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">Payment Status สถานะการจ่ายเงิน <span class="text-danger">*</span></label>
+                                    <!-- Hidden required field for validation -->
+                                    <input type="hidden" id="is_paid_value" name="is_paid" value="<?php echo $_POST['is_paid'] ?? ''; ?>" required>
+                                    <div class="d-flex gap-4 align-items-center mt-2">
+                                        <div class="form-check">
+                                            <input class="form-check-input payment-status-checkbox" type="checkbox"
+                                                   id="is_paid_yes" data-value="1"
+                                                   <?php echo (isset($_POST['is_paid']) && $_POST['is_paid'] === '1') ? 'checked' : ''; ?>>
+                                            <label class="form-check-label text-success fw-bold" for="is_paid_yes">
+                                                <i class="fas fa-check-circle me-1"></i>จ่ายเงินแล้ว
+                                            </label>
+                                        </div>
+                                        <div class="form-check">
+                                            <input class="form-check-input payment-status-checkbox" type="checkbox"
+                                                   id="is_paid_no" data-value="0"
+                                                   <?php echo (isset($_POST['is_paid']) && $_POST['is_paid'] === '0') ? 'checked' : ''; ?>>
+                                            <label class="form-check-label text-warning fw-bold" for="is_paid_no">
+                                                <i class="fas fa-clock me-1"></i>ยังไม่จ่ายเงิน
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div id="payment-status-error" class="text-danger small mt-1" style="display: none;">กรุณาเลือกสถานะการจ่ายเงิน</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row">
                             <div class="col-md-6">
                                 <div class="mb-3">
                                     <label for="transfer_no" class="form-label">Transfer Number เลขใบโอน <span class="text-danger">*</span></label>
@@ -908,19 +962,20 @@ if (!empty($_POST['driver_id'])) {
                                     <div class="valid-feedback"></div>
                                 </div>
                             </div>
-                        </div>
-
-                        <div class="row">
                             <div class="col-md-6">
                                 <div class="mb-3">
-                                    <label for="transfer_amount" class="form-label">Transfer Amount ยอดเงินที่โอน (บาท) *</label>
+                                    <label for="transfer_amount" class="form-label">Transfer Amount ยอดเงินที่โอน (บาท) <span class="text-danger">*</span></label>
                                     <input type="number" class="form-control" id="transfer_amount" name="transfer_amount"
                                            step="0.01" min="0" placeholder="0.00"
                                            value="<?php echo htmlspecialchars($_POST['transfer_amount'] ?? ''); ?>" required>
                                     <div class="form-text">ยอดเงินที่โอนจริง เพื่อเปรียบเทียบกับยอดรวมใบเสร็จ</div>
                                 </div>
                             </div>
-                            <div class="col-md-6">
+                        </div>
+
+                        <!-- Receipt Total Comparison Card -->
+                        <div class="row">
+                            <div class="col-12">
                                 <div class="mb-3">
                                     <label class="form-label">Receipt Total Comparison</label>
                                     <div class="card">
@@ -1131,8 +1186,66 @@ if (!empty($_POST['driver_id'])) {
     <script src="../assets/js/image-viewer.js?v=<?php echo filemtime('../assets/js/image-viewer.js'); ?>"></script>
 
     <script>
+    // Payment Status Validation Function - called on form submit
+    function validatePaymentStatus() {
+        var isPaidValue = document.getElementById('is_paid_value').value;
+
+        if (isPaidValue === '' || isPaidValue === null || isPaidValue === undefined) {
+            // Show error message
+            document.getElementById('payment-status-error').style.display = 'block';
+            document.getElementById('is_paid_yes').classList.add('is-invalid');
+            document.getElementById('is_paid_no').classList.add('is-invalid');
+
+            // Reset submit button state (undo any disable from expense-form.js)
+            var submitBtn = document.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-save me-1"></i>Create Expense';
+                submitBtn.classList.remove('btn-secondary', 'btn-danger');
+                submitBtn.classList.add('btn-primary');
+            }
+
+            // Reset form submitting state
+            var form = document.getElementById('expenseForm');
+            if (form && typeof jQuery !== 'undefined') {
+                jQuery(form).data('submitting', false);
+            }
+
+            // Scroll to payment status section
+            var element = document.getElementById('is_paid_yes');
+            if (element) {
+                element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                element.focus();
+            }
+
+            // Prevent form submission
+            return false;
+        }
+
+        // Allow form submission
+        return true;
+    }
+
     // Override upload handler to use production API for create.php
     $(document).ready(function() {
+        // ========== Payment Status Checkboxes (Mutually Exclusive) ==========
+        $('.payment-status-checkbox').on('change', function() {
+            if ($(this).is(':checked')) {
+                // Uncheck the other checkbox
+                $('.payment-status-checkbox').not(this).prop('checked', false);
+                // Update hidden field with selected value
+                $('#is_paid_value').val($(this).data('value'));
+                // Remove error state
+                $('#payment-status-error').hide();
+                $('.payment-status-checkbox').removeClass('is-invalid');
+            } else {
+                // If unchecked and no other is checked, clear hidden field
+                if (!$('.payment-status-checkbox:checked').length) {
+                    $('#is_paid_value').val('');
+                }
+            }
+        });
+
         // Transfer Number - Allow only alphanumeric characters
         $('#transfer_no').on('input', function() {
             let value = $(this).val();
